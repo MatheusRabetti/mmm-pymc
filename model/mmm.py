@@ -118,4 +118,24 @@ def build_mmm(data: MMMData) -> tuple[pm.Model, dict]:
         alpha_nb = pm.HalfNormal("alpha_nb", sigma=MODEL_CONFIG["nb_alpha_sigma"])
         obs = pm.NegativeBinomial("obs", mu=mu_safe, alpha=alpha_nb, observed=y)
 
+        # ── Experiment calibration ────────────────────────────────────
+        if data.experiments is not None and len(data.experiments) > 0:
+            from calibration.experiments import ExperimentCalibration
+            cal = ExperimentCalibration(data.experiments)
+            exp_priors = cal.build_priors(data.dates, burn_in=burn_in)
+
+            for ch, ep in exp_priors.items():
+                ch_name = ch.replace(" ", "_").lower()
+                var_name = f"direct_{ch_name}_beta"
+                if var_name in model.named_vars:
+                    beta_ch = model.named_vars[var_name]
+                    window_mean_roi = pt.mean(beta_ch[ep.window_mask])
+                    pm.Potential(
+                        f"exp_calibration_{ch_name}",
+                        pm.logp(
+                            pm.Normal.dist(mu=ep.roi_mu, sigma=ep.roi_sigma * 2),
+                            window_mean_roi,
+                        ),
+                    )
+
     return model, coords
