@@ -80,3 +80,42 @@ MODEL_CONFIG = {
     "organic_share_ub": 0.55,
     "nb_alpha_sigma": 20.0,
 }
+
+import numpy as np
+import pymc as pm
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from data.loader import MMMData
+
+
+def prior_predictive_check(model: pm.Model, data: "MMMData", n_samples: int = 200) -> dict:
+    """
+    Validate priors by sampling from prior predictive and checking realism.
+
+    Returns dict with pass/fail flags and summary statistics.
+    """
+    burn_in = MODEL_CONFIG["burn_in"]
+    observed_mean = data.account_creations.values[burn_in:].mean()
+
+    with model:
+        idata = pm.sample_prior_predictive(draws=n_samples, random_seed=99)
+
+    pp_obs = idata.prior_predictive["obs"].values.squeeze()  # (n_samples, T_fit)
+
+    pp_mean = float(pp_obs.mean())
+    pp_min  = float(pp_obs.min())
+    pp_max  = float(pp_obs.max())
+
+    mean_in_range = (0.1 * observed_mean) < pp_mean < (10.0 * observed_mean)
+    any_negative  = pp_min < 0
+
+    report = {
+        "pp_mean": pp_mean,
+        "pp_min": pp_min,
+        "pp_max": pp_max,
+        "observed_mean": observed_mean,
+        "mean_in_range": mean_in_range,
+        "any_negative": any_negative,
+        "passes": mean_in_range and not any_negative,
+    }
+    return report
