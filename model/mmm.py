@@ -1,0 +1,121 @@
+"""
+Full MMM model assembly.
+
+Combines: baseline + direct effects (gen channels) + indirect effects (cap channels)
+          + promotions → NegativeBinomial likelihood for account creations.
+
+Data is pre-processed (adstock applied to spend) before entering PyMC.
+Burn-in: first 60 days excluded from likelihood.
+"""
+
+from __future__ import annotations
+import numpy as np
+import pymc as pm
+import pytensor.tensor as pt
+
+from data.loader import MMMData, GEN_CHANNELS, CAP_CHANNELS, ALL_CHANNELS
+from model.transforms import adstock_all_channels
+from model.baseline import build_baseline
+from model.direct import build_direct_effects
+from model.indirect import build_indirect_effects
+from model.promotions import build_promotion_effect
+from model.priors import CHANNEL_PRIORS, ADSTOCK_PARAMS, INDIRECT_STRUCTURE, MODEL_CONFIG
+
+
+def _build_adstocked_spend(data: MMMData) -> tuple[np.ndarray, np.ndarray]:
+    """Apply adstock to national spend. Returns (T, N_GEN), (T, N_CAP)."""
+    spend = data.spend.values  # (T, 9)
+
+    gen_idx = [ALL_CHANNELS.index(ch) for ch in GEN_CHANNELS]
+    cap_idx = [ALL_CHANNELS.index(ch) for ch in CAP_CHANNELS]
+
+    gen_spend = spend[:, gen_idx]
+    cap_spend = spend[:, cap_idx]
+
+    gen_adstocked = adstock_all_channels(
+        gen_spend,
+        peak_days=[ADSTOCK_PARAMS[ch]["peak_day"] for ch in GEN_CHANNELS],
+        half_lives=[ADSTOCK_PARAMS[ch]["half_life"] for ch in GEN_CHANNELS],
+    )
+    cap_adstocked = adstock_all_channels(
+        cap_spend,
+        peak_days=[ADSTOCK_PARAMS[ch]["peak_day"] for ch in CAP_CHANNELS],
+        half_lives=[ADSTOCK_PARAMS[ch]["half_life"] for ch in CAP_CHANNELS],
+    )
+    return gen_adstocked, cap_adstocked
+
+
+def build_mmm(data: MMMData) -> tuple[pm.Model, dict]:
+    """
+    Assemble the full Stage-1 MMM PyMC model.
+
+    Returns (model, coords) where coords is the ArviZ coordinate dict.
+    """
+    burn_in = MODEL_CONFIG["burn_in"]
+    T = len(data.dates)
+    T_fit = T - burn_in
+
+    gen_adstocked, cap_adstocked = _build_adstocked_spend(data)
+
+    y = data.account_creations.values[burn_in:].astype(float)
+    promo_indicators = data.promotions.values[burn_in:]
+    promo_names = list(data.promotions.columns)
+    gen_ads_fit = gen_adstocked[burn_in:]
+    cap_ads_fit = cap_adstocked[burn_in:]
+
+    mean_ac = data.account_creations.values[burn_in:].mean()
+    lb_org = MODEL_CONFIG["organic_share_lb"] * mean_ac
+    ub_org = MODEL_CONFIG["organic_share_ub"] * mean_ac * 2.0
+
+    t_fit = np.linspace(0.0, 1.0, T_fit)
+
+    indirect_struct = [
+        (GEN_CHANNELS.index(g), CAP_CHANNELS.index(c), f"{g} → {c}")
+        for g, c in INDIRECT_STRUCTURE
+    ]
+
+    coords = {"time": np.arange(T_fit)}
+
+    with pm.Model(coords=coords) as model:
+
+        baseline = build_baseline(
+            "baseline",
+            T=T_fit,
+            lb=lb_org,
+            ub=ub_org,
+            t_index=t_fit,
+        )
+
+        gen_k_priors = [CHANNEL_PRIORS[ch]["saturation_k"] for ch in GEN_CHANNELS]
+        gen_roi_lb   = [CHANNEL_PRIORS[ch]["roi_lb"] for ch in GEN_CHANNELS]
+        gen_roi_ub   = [CHANNEL_PRIORS[ch]["roi_ub"] for ch in GEN_CHANNELS]
+
+        direct_total = build_direct_effects(
+            "direct",
+            adstocked_spend=gen_ads_fit,
+            saturation_k_priors=gen_k_priors,
+            roi_lb=gen_roi_lb,
+            roi_ub=gen_roi_ub,
+            channel_names=GEN_CHANNELS,
+        )
+
+        cap_k_priors = [CHANNEL_PRIORS[ch]["saturation_k"] for ch in CAP_CHANNELS]
+        indirect_total = build_indirect_effects(
+            "indirect",
+            gen_adstocked=gen_ads_fit,
+            cap_adstocked=cap_ads_fit,
+            structure=indirect_struct,
+            roi_lb=min(CHANNEL_PRIORS[ch]["roi_lb"] for ch in CAP_CHANNELS),
+            roi_ub=max(CHANNEL_PRIORS[ch]["roi_ub"] for ch in CAP_CHANNELS),
+            k_priors=cap_k_priors,
+        )
+
+        promo_effect = build_promotion_effect("promo", promo_indicators, promo_names)
+
+        mu = pm.Deterministic("mu", baseline + direct_total + indirect_total + promo_effect)
+        mu_safe = pm.math.maximum(mu, 1e-3)
+
+        alpha_nb = pm.HalfNormal("alpha_nb", sigma=MODEL_CONFIG["nb_alpha_sigma"])
+        obs = pm.NegativeBinomial("obs", mu=mu_safe, alpha=alpha_nb, observed=y)
+
+    return model, coords
