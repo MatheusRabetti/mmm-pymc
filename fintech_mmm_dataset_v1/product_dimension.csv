@@ -1,0 +1,5 @@
+product_id,product,family
+CHK,Checking,Banking
+SAV,Savings,Banking
+PL,Personal Loan,Credit
+CC,Credit Card,Credit

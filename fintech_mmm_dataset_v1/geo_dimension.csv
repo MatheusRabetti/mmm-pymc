@@ -1,0 +1,6 @@
+geo_id,geo,population_index,economic_index
+CA,California,1.45,1.35
+TX,Texas,1.2,1.15
+FL,Florida,1.05,1.0
+NY,New York,1.15,1.25
+IL,Illinois,0.75,0.9

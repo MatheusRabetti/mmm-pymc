@@ -1,0 +1,37 @@
+channel,product,funding_rate,median_days_to_fund
+TV,Checking,0.5175,21
+TV,Savings,0.575,21
+TV,Personal Loan,0.4025,21
+TV,Credit Card,0.46,21
+YouTube,Checking,0.495,14
+YouTube,Savings,0.55,14
+YouTube,Personal Loan,0.385,14
+YouTube,Credit Card,0.44,14
+Meta Prospecting,Checking,0.405,10
+Meta Prospecting,Savings,0.45,10
+Meta Prospecting,Personal Loan,0.315,10
+Meta Prospecting,Credit Card,0.36,10
+TikTok,Checking,0.36,7
+TikTok,Savings,0.4,7
+TikTok,Personal Loan,0.28,7
+TikTok,Credit Card,0.32,7
+Display,Checking,0.4275,10
+Display,Savings,0.475,10
+Display,Personal Loan,0.3325,10
+Display,Credit Card,0.38,10
+Podcast,Checking,0.4725,14
+Podcast,Savings,0.525,14
+Podcast,Personal Loan,0.3675,14
+Podcast,Credit Card,0.42,14
+Brand Search,Checking,0.5625,5
+Brand Search,Savings,0.625,5
+Brand Search,Personal Loan,0.4375,5
+Brand Search,Credit Card,0.5,5
+Affiliate,Checking,0.45,7
+Affiliate,Savings,0.5,7
+Affiliate,Personal Loan,0.35,7
+Affiliate,Credit Card,0.4,7
+Marketplace,Checking,0.45,7
+Marketplace,Savings,0.5,7
+Marketplace,Personal Loan,0.35,7
+Marketplace,Credit Card,0.4,7
