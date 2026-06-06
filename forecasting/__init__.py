@@ -1,0 +1,1 @@
+"""Scenario forecasting module."""
