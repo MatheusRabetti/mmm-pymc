@@ -2,10 +2,10 @@
 Direct marketing effect model.
 
 For each channel c:
-  effect_c,t = beta_c,t * hill(adstocked_spend_c,t, k_c)
+  effect_c,t = beta_c,t * hill(adstocked_spend_c,t, k_c[,t])
 
-beta_c,t is a time-varying ROI coefficient built via dynamic_parameter().
-k_c is the saturation threshold (sampled with log-normal prior).
+beta_c,t is a time-varying ROI via dynamic_parameter().
+k_c is a scalar (static) or (T,) time-varying saturation threshold.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ def build_direct_effects(
     roi_ub: list[float],
     channel_names: list[str] | None = None,
     sigma_prior: float = 0.4,
+    dynamic_saturation: bool = False,
 ) -> pt.TensorVariable:
     """
     Build direct channel effect components for all channels.
@@ -36,12 +37,13 @@ def build_direct_effects(
         roi_ub: list of C upper bounds for time-varying ROI
         channel_names: optional list of channel labels for variable naming
         sigma_prior: GP drift scale
+        dynamic_saturation: if True, k_c becomes a time-varying (T,) tensor
+                            via a bounded dynamic_parameter multiplier [0.3, 3.0]
 
     Returns:
         pt.TensorVariable (T,) — total direct effect across all channels
     """
     T, C = adstocked_spend.shape
-    t_idx = np.linspace(0.0, 1.0, T)
 
     if channel_names is None:
         channel_names = [f"ch{c}" for c in range(C)]
@@ -51,7 +53,20 @@ def build_direct_effects(
         ch_name = ch.replace(" ", "_").lower()
 
         k_prior_log = np.log(saturation_k_priors[c])
-        k_c = pm.Lognormal(f"{name}_{ch_name}_k", mu=k_prior_log, sigma=0.5)
+        k_base = pm.Lognormal(f"{name}_{ch_name}_k", mu=k_prior_log, sigma=0.5)
+
+        if dynamic_saturation:
+            # Time-varying multiplier bounded in [0.3, 3.0]
+            k_mult = dynamic_parameter(
+                name=f"{name}_{ch_name}_k_mult",
+                T=T,
+                lb=0.3,
+                ub=3.0,
+                sigma_prior=0.2,
+            )
+            k_c = k_base * k_mult  # (T,) element-wise
+        else:
+            k_c = k_base  # scalar
 
         beta_c = dynamic_parameter(
             name=f"{name}_{ch_name}_beta",
