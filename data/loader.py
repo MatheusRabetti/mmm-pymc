@@ -84,3 +84,98 @@ def load_dataset(dataset_dir: Path = DATASET_DIR) -> MMMData:
         experiments=exp_raw,
         truth=truth,
     )
+
+
+from dataclasses import dataclass as _dataclass_alias
+
+
+@_dataclass_alias
+class HierarchicalMMMData:
+    """Geo × Product level data for hierarchical MMM."""
+    dates: pd.DatetimeIndex     # (T_fit,)
+    geos: list                  # length G=5
+    products: list              # length P=4
+    channels: list              # length C=9
+    spend_gp: np.ndarray        # (T_fit, G, P, C)
+    ac_gp: np.ndarray           # (T_fit, G, P)
+    fa_gp: np.ndarray           # (T_fit, G, P)
+    geo_population: np.ndarray  # (G,)
+    geo_economic: np.ndarray    # (G,)
+
+
+def load_hierarchical_data(
+    dataset_dir: Path = DATASET_DIR,
+    burn_in: int = 60,
+) -> HierarchicalMMMData:
+    """
+    Load and reshape CSVs into geo × product arrays.
+
+    Returns HierarchicalMMMData with spend_gp of shape (T_fit, G, P, C).
+    Uses vectorized pandas operations for speed.
+    """
+    spend_raw = pd.read_csv(dataset_dir / "marketing_spend.csv", parse_dates=["date"])
+    ac_raw    = pd.read_csv(dataset_dir / "account_creations.csv", parse_dates=["date"])
+    fa_raw    = pd.read_csv(dataset_dir / "funded_accounts.csv", parse_dates=["date"])
+    geo_raw   = pd.read_csv(dataset_dir / "geo_dimension.csv")
+
+    all_dates = pd.date_range("2022-01-01", "2024-12-31", freq="D")
+    fit_dates = all_dates[burn_in:]
+    T_fit = len(fit_dates)
+
+    G = len(GEOS)
+    P = len(PRODUCTS)
+    C = len(ALL_CHANNELS)
+
+    geo_to_idx = {g: i for i, g in enumerate(GEOS)}
+    prod_to_idx = {p: i for i, p in enumerate(PRODUCTS)}
+    ch_to_idx   = {c: i for i, c in enumerate(ALL_CHANNELS)}
+
+    # ── Spend (T_fit, G, P, C) ────────────────────────────────────────
+    spend_gp = np.zeros((T_fit, G, P, C), dtype=np.float64)
+    date_to_idx = {d: i for i, d in enumerate(fit_dates)}
+
+    s = spend_raw[spend_raw["date"].isin(fit_dates)].copy()
+    s["t"] = s["date"].map(date_to_idx)
+    s["g"] = s["geo"].map(geo_to_idx)
+    s["p"] = s["product"].map(prod_to_idx)
+    s["c"] = s["channel"].map(ch_to_idx)
+    s = s.dropna(subset=["t", "g", "p", "c"])
+    s = s.astype({"t": int, "g": int, "p": int, "c": int})
+    spend_gp[s["t"].values, s["g"].values, s["p"].values, s["c"].values] = s["spend"].values
+
+    # ── Account creations (T_fit, G, P) ───────────────────────────────
+    ac_gp = np.zeros((T_fit, G, P), dtype=np.float64)
+    a = ac_raw[ac_raw["date"].isin(fit_dates)].copy()
+    a["t"] = a["date"].map(date_to_idx)
+    a["g"] = a["geo"].map(geo_to_idx)
+    a["p"] = a["product"].map(prod_to_idx)
+    a = a.dropna(subset=["t", "g", "p"])
+    a = a.astype({"t": int, "g": int, "p": int})
+    ac_gp[a["t"].values, a["g"].values, a["p"].values] = a["account_creations"].values
+
+    # ── Funded accounts (T_fit, G, P) ─────────────────────────────────
+    fa_gp = np.zeros((T_fit, G, P), dtype=np.float64)
+    f = fa_raw[fa_raw["date"].isin(fit_dates)].copy()
+    f["t"] = f["date"].map(date_to_idx)
+    f["g"] = f["geo"].map(geo_to_idx)
+    f["p"] = f["product"].map(prod_to_idx)
+    f = f.dropna(subset=["t", "g", "p"])
+    f = f.astype({"t": int, "g": int, "p": int})
+    fa_gp[f["t"].values, f["g"].values, f["p"].values] = f["funded_accounts"].values
+
+    # ── Geo dimension ─────────────────────────────────────────────────
+    geo_df   = geo_raw.set_index("geo")
+    geo_pop  = np.array([geo_df.loc[g, "population_index"] for g in GEOS])
+    geo_econ = np.array([geo_df.loc[g, "economic_index"]   for g in GEOS])
+
+    return HierarchicalMMMData(
+        dates=fit_dates,
+        geos=GEOS,
+        products=PRODUCTS,
+        channels=ALL_CHANNELS,
+        spend_gp=spend_gp,
+        ac_gp=ac_gp,
+        fa_gp=fa_gp,
+        geo_population=geo_pop,
+        geo_economic=geo_econ,
+    )
