@@ -69,6 +69,10 @@ def build_mmm(data: MMMData) -> tuple[pm.Model, dict]:
 
     t_fit = np.linspace(0.0, 1.0, T_fit)
 
+    # Macro variables (post burn-in)
+    macro_cols = ["consumer_confidence", "interest_rate"]
+    macro_series_fit = data.macro[macro_cols].values[burn_in:].astype(float)
+
     indirect_struct = [
         (GEN_CHANNELS.index(g), CAP_CHANNELS.index(c), f"{g} → {c}")
         for g, c in INDIRECT_STRUCTURE
@@ -84,6 +88,7 @@ def build_mmm(data: MMMData) -> tuple[pm.Model, dict]:
             lb=lb_org,
             ub=ub_org,
             t_index=t_fit,
+            macro_series=macro_series_fit,
         )
 
         gen_k_priors = [CHANNEL_PRIORS[ch]["saturation_k"] for ch in GEN_CHANNELS]
