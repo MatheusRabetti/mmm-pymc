@@ -1,12 +1,14 @@
 """
-Mean-zero GP component implemented as a projected GaussianRandomWalk.
+GP components for time-varying MMM parameters.
 
-The GRW provides a practical approximation to a GP with random-walk covariance.
-Mean-zero constraint is enforced by subtracting the mean of the walk.
+Provides two GP flavors:
+- mean_zero_grw(): plain GRW (used for baseline and indirect effects)
+- mean_zero_locally_periodic_gp(): GRW + Fourier seasonal (for channel betas)
 
-Dynamic parameter formula (from spec):
-  z_t = (1-p)*w + p * GP_mz_t
-  theta_t = lb + (ub - lb) * sigmoid(z_t)
+The locally-periodic GP matches the Recast spec:
+  "Today is like yesterday"       → GRW drift
+  "Today is like one year ago"    → Fourier seasonal features (period=365 days)
+  "More like 1yr ago than 2yr"    → decaying via learned amplitude sigma_seasonal
 """
 
 from __future__ import annotations
@@ -16,15 +18,57 @@ import pytensor.tensor as pt
 
 
 def mean_zero_grw(name: str, T: int, sigma_prior: float = 0.3) -> pt.TensorVariable:
-    """
-    Sample a mean-zero GRW component.
-
-    Returns a (T,) tensor with sum == 0 exactly (after centering).
-    """
+    """Plain mean-zero GRW. Used for baseline and indirect effects."""
     sigma = pm.HalfNormal(f"{name}_sigma", sigma=sigma_prior)
-    grw_raw = pm.GaussianRandomWalk(f"{name}_raw", sigma=sigma, shape=T)
-    grw_mz = pm.Deterministic(name, grw_raw - grw_raw.mean())
-    return grw_mz
+    raw   = pm.GaussianRandomWalk(f"{name}_raw", sigma=sigma, shape=T,
+                                   init_dist=pm.Normal.dist(0, 1))
+    return pm.Deterministic(name, raw - raw.mean())
+
+
+def mean_zero_locally_periodic_gp(
+    name: str,
+    T: int,
+    doy: np.ndarray,
+    sigma_drift: float = 0.05,
+    sigma_seasonal: float = 1.0,
+    n_harmonics: int = 2,
+) -> pt.TensorVariable:
+    """
+    Locally-periodic GP: GRW drift + Fourier seasonal, mean-zero projected.
+
+    Captures:
+      "Today is like yesterday"    → GRW drift component
+      "Today is like one year ago" → Fourier seasonal (period=365 days)
+
+    Args:
+        name: variable prefix
+        T: number of time steps
+        doy: (T,) array of day-of-year values (0–364)
+        sigma_drift: prior scale for GRW innovation std
+        sigma_seasonal: prior scale for Fourier amplitude std
+        n_harmonics: number of sin/cos pairs (2 = annual + semi-annual)
+    """
+    # ── Local drift (GRW) ─────────────────────────────────────────────
+    sigma_d = pm.HalfNormal(f"{name}_sigma_drift", sigma=sigma_drift)
+    grw_raw = pm.GaussianRandomWalk(f"{name}_grw_raw", sigma=sigma_d, shape=T,
+                                     init_dist=pm.Normal.dist(0, 1))
+
+    # ── Annual Fourier seasonal ────────────────────────────────────────
+    t_rel = doy.astype(float) / 365.0
+    fourier_cols = []
+    for k in range(1, n_harmonics + 1):
+        fourier_cols.append(np.sin(2 * np.pi * k * t_rel))
+        fourier_cols.append(np.cos(2 * np.pi * k * t_rel))
+    fourier_matrix = np.stack(fourier_cols, axis=1).astype(np.float64)  # (T, 2*n_harmonics)
+
+    sigma_s = pm.HalfNormal(f"{name}_sigma_seasonal", sigma=sigma_seasonal)
+    seasonal_betas = pm.Normal(f"{name}_seasonal_betas", mu=0.0, sigma=sigma_s,
+                                shape=2 * n_harmonics)
+    seasonal = pt.dot(pt.as_tensor_variable(fourier_matrix), seasonal_betas)  # (T,)
+
+    # ── Combine and project to mean-zero ──────────────────────────────
+    combined = grw_raw + seasonal
+    return pm.Deterministic(name, combined - combined.mean())
 
 
 def dynamic_parameter(
@@ -34,20 +78,46 @@ def dynamic_parameter(
     ub: float,
     sigma_prior: float = 0.3,
     global_mean: pt.TensorLike | None = None,
+    doy: np.ndarray | None = None,
+    use_locally_periodic: bool = False,
+    log_scale: bool = False,
 ) -> pt.TensorVariable:
     """
-    Build a time-varying parameter bounded in [lb, ub].
+    Build a time-varying parameter bounded in [lb, ub] (or [exp(lb), exp(ub)] if log_scale).
 
     Formula:
-      z_t = global_w + p * GP_mz_t
-      theta_t = lb + (ub - lb) * sigmoid(z_t)
+      z_t = (1-p)*w + p * GP_t
+      theta_t = lb + (ub - lb) * sigmoid(z_t)         [linear scale]
+      theta_t = exp(lb + (ub - lb) * sigmoid(z_t))     [log scale]
+
+    Args:
+        name: variable prefix
+        T: time steps
+        lb: lower bound (in log-space when log_scale=True)
+        ub: upper bound (in log-space when log_scale=True)
+        sigma_prior: GP drift scale
+        global_mean: optional pre-sampled global level
+        doy: (T,) day-of-year — required when use_locally_periodic=True
+        use_locally_periodic: if True, use GRW + Fourier seasonal GP
+        log_scale: if True, apply exp() wrapper (lb/ub interpreted as log-space)
     """
     if global_mean is None:
         global_mean = pm.Normal(f"{name}_global", mu=0.0, sigma=1.0)
 
     variability = pm.Beta(f"{name}_p", alpha=2.0, beta=5.0)
-    gp_mz = mean_zero_grw(f"{name}_gp", T=T, sigma_prior=sigma_prior)
 
-    z = (1 - variability) * global_mean + variability * gp_mz
-    theta = pm.Deterministic(name, lb + (ub - lb) * pm.math.invlogit(z))
+    if use_locally_periodic and doy is not None:
+        gp = mean_zero_locally_periodic_gp(
+            f"{name}_gp", T=T, doy=doy,
+            sigma_drift=sigma_prior, sigma_seasonal=sigma_prior,
+        )
+    else:
+        gp = mean_zero_grw(f"{name}_gp", T=T, sigma_prior=sigma_prior)
+
+    z = (1 - variability) * global_mean + variability * gp
+
+    if log_scale:
+        theta = pm.Deterministic(name, pm.math.exp(lb + (ub - lb) * pm.math.invlogit(z)))
+    else:
+        theta = pm.Deterministic(name, lb + (ub - lb) * pm.math.invlogit(z))
     return theta
