@@ -1,0 +1,63 @@
+import numpy as np
+import pytest
+from dashboard.io import load_data, make_mock_posterior, MockPosterior
+
+def test_load_data_returns_mmm_data():
+    from data.loader import MMMData
+    data = load_data()
+    assert isinstance(data, MMMData)
+    assert len(data.dates) == 1096
+
+def test_mock_posterior_shapes():
+    mock = make_mock_posterior(n_samples=20, T_fit=100)
+    assert mock.baseline.shape == (20, 100)
+    assert mock.channel_beta.shape[0] == 20
+    assert mock.channel_k.shape[0] == 20
+    assert mock.mu.shape[0] == 20
+
+def test_mock_posterior_nonnegative():
+    mock = make_mock_posterior(n_samples=20, T_fit=100)
+    assert (mock.mu >= 0).all()
+    assert (mock.baseline >= 0).all()
+
+def test_prepare_contribution_data():
+    from dashboard.tab_current import prepare_contribution_data
+    mock = make_mock_posterior(n_samples=20, T_fit=100)
+    df = prepare_contribution_data(mock, n_days=50)
+    assert "channel" in df.columns
+    assert "contribution" in df.columns
+    assert (df["contribution"] >= 0).all()
+
+def test_prepare_saturation_curve():
+    from dashboard.tab_channels import prepare_saturation_curve
+    mock = make_mock_posterior(n_samples=20, T_fit=100)
+    df = prepare_saturation_curve(mock, channel="TV")
+    assert "spend" in df.columns
+    assert "effect_mean" in df.columns
+    assert (df["effect_mean"] >= 0).all()
+    # Monotone: effect increases with spend
+    assert (df["effect_mean"].diff().dropna() >= -0.001).all()
+
+def test_prepare_indirect_waterfall():
+    from dashboard.tab_indirect import prepare_indirect_waterfall
+    mock = make_mock_posterior(n_samples=20, T_fit=100)
+    df = prepare_indirect_waterfall(mock)
+    assert "link" in df.columns
+    assert "alpha" in df.columns
+    assert len(df) > 0
+
+def test_prepare_forecast_scenarios():
+    from dashboard.tab_forecast import prepare_scenario_forecast
+    mock = make_mock_posterior(n_samples=30, T_fit=100)
+    result = prepare_scenario_forecast(mock, horizon=30)
+    assert result["mean"].shape == (30,)
+    assert (result["mean"] >= 0).all()
+
+def test_prepare_eval_metrics():
+    from dashboard.tab_eval import prepare_eval_summary
+    mock = make_mock_posterior(n_samples=20, T_fit=200)
+    summary = prepare_eval_summary(mock, holdout_days=60)
+    assert "crps_score" in summary
+    assert "mae" in summary
+    assert "coverage_50" in summary
+    assert 0.0 <= summary["coverage_50"] <= 1.0

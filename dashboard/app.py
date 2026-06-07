@@ -1,0 +1,38 @@
+"""Streamlit MMM Dashboard — 5-tab interface. Run: streamlit run dashboard/app.py"""
+
+import streamlit as st
+from dashboard.io import load_data, load_inference, make_mock_posterior
+
+
+def main():
+    st.set_page_config(page_title="Bayesian MMM Dashboard", page_icon="📊", layout="wide")
+    st.title("Bayesian Marketing Mix Model")
+
+    data = load_data()
+    idata = load_inference()
+    if idata is None:
+        st.info("No inference results found — running in demo mode with mock posterior.")
+        posterior = make_mock_posterior()
+    else:
+        posterior = None
+
+    tabs = st.tabs([
+        "📊 Current State", "📈 Channel Analysis", "🔗 Indirect Effects",
+        "🔮 Forecasting", "🎯 Evaluation",
+    ])
+
+    from dashboard.tab_current import render_current_state
+    from dashboard.tab_channels import render_channel_analysis
+    from dashboard.tab_indirect import render_indirect_effects
+    from dashboard.tab_forecast import render_forecasting
+    from dashboard.tab_eval import render_evaluation
+
+    with tabs[0]: render_current_state(data, posterior)
+    with tabs[1]: render_channel_analysis(data, posterior)
+    with tabs[2]: render_indirect_effects(data, posterior)
+    with tabs[3]: render_forecasting(data, posterior)
+    with tabs[4]: render_evaluation(data, posterior)
+
+
+if __name__ == "__main__":
+    main()

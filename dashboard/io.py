@@ -1,0 +1,125 @@
+"""Dashboard data loading — MMMData from disk, mock posterior for demo mode."""
+
+from __future__ import annotations
+import numpy as np
+from dataclasses import dataclass
+from pathlib import Path
+
+from data.loader import load_dataset, MMMData, GEN_CHANNELS, CAP_CHANNELS, ALL_CHANNELS
+
+
+@dataclass
+class MockPosterior:
+    channel_names: list[str]
+    baseline: np.ndarray               # (S, T_fit)
+    channel_beta: np.ndarray           # (S, 9, T_fit) time-varying ROI
+    channel_k: np.ndarray              # (S, 9) saturation thresholds
+    channel_effect: np.ndarray         # (S, 9, T_fit) contributions
+    indirect_alpha: dict[str, float]   # "gen → cap" → alpha
+    mu: np.ndarray                     # (S, T_fit) total predicted AC
+    obs: np.ndarray                    # (T_fit,) actual account creations
+
+
+def load_data() -> MMMData:
+    return load_dataset()
+
+
+def load_inference(path: str = "inference_results.nc"):
+    """Load ArviZ InferenceData. Returns None if file not found."""
+    import arviz as az
+    p = Path(path)
+    if p.exists():
+        return az.from_netcdf(str(p))
+    return None
+
+
+def make_mock_posterior(
+    n_samples: int = 200,
+    T_fit: int = 1036,
+    burn_in: int = 60,
+) -> MockPosterior:
+    """Generate plausible mock posterior samples for demo mode."""
+    from model.priors import CHANNEL_PRIORS, ADSTOCK_PARAMS, INDIRECT_STRUCTURE
+    from model.transforms import adstock_all_channels
+
+    rng = np.random.default_rng(0)
+    N_CH = len(ALL_CHANNELS)
+    t = np.linspace(0, 1, T_fit)
+    doy = (np.arange(T_fit) % 365) / 365
+
+    # Baseline
+    baseline = np.zeros((n_samples, T_fit))
+    for s in range(n_samples):
+        base = rng.normal(800, 50)
+        trend = rng.uniform(0.1, 0.3)
+        amp = rng.uniform(0.05, 0.15)
+        noise = rng.normal(0, 0.02, T_fit)
+        baseline[s] = base * (1 + trend * t + amp * np.sin(2 * np.pi * doy) + noise)
+    baseline = np.maximum(baseline, 10)
+
+    # Channel beta (time-varying ROI)
+    channel_beta = np.zeros((n_samples, N_CH, T_fit))
+    for c, ch in enumerate(ALL_CHANNELS):
+        p = CHANNEL_PRIORS[ch]
+        mean_roi = (p["roi_lb"] + p["roi_ub"]) / 2
+        for s in range(n_samples):
+            noise = rng.normal(0, 0.05, T_fit)
+            channel_beta[s, c] = np.clip(
+                mean_roi + 0.3 * np.sin(2 * np.pi * t + rng.uniform(0, 2 * np.pi)) + noise,
+                p["roi_lb"], p["roi_ub"],
+            )
+
+    # Saturation k
+    channel_k = np.zeros((n_samples, N_CH))
+    for c, ch in enumerate(ALL_CHANNELS):
+        k_prior = CHANNEL_PRIORS[ch]["saturation_k"]
+        channel_k[:, c] = rng.lognormal(np.log(k_prior), 0.3, n_samples)
+
+    # Channel effect from real adstocked spend
+    data = load_dataset()
+    spend_nat = data.spend.values  # (1096, 9)
+    gen_idx = [ALL_CHANNELS.index(ch) for ch in GEN_CHANNELS]
+    cap_idx = [ALL_CHANNELS.index(ch) for ch in CAP_CHANNELS]
+    ads_gen = adstock_all_channels(
+        spend_nat[burn_in:, :][:, gen_idx],
+        [ADSTOCK_PARAMS[ch]["peak_day"] for ch in GEN_CHANNELS],
+        [ADSTOCK_PARAMS[ch]["half_life"] for ch in GEN_CHANNELS],
+    )
+    ads_cap = adstock_all_channels(
+        spend_nat[burn_in:, :][:, cap_idx],
+        [ADSTOCK_PARAMS[ch]["peak_day"] for ch in CAP_CHANNELS],
+        [ADSTOCK_PARAMS[ch]["half_life"] for ch in CAP_CHANNELS],
+    )
+    ads_all = np.concatenate([ads_gen, ads_cap], axis=1)  # (T_fit, 9)
+    # Trim or pad to T_fit
+    actual_T = min(ads_all.shape[0], T_fit)
+    ads_all = ads_all[:actual_T]
+
+    channel_effect = np.zeros((n_samples, N_CH, T_fit))
+    for s in range(n_samples):
+        for c in range(N_CH):
+            k_c = channel_k[s, c]
+            sat = ads_all[:actual_T, c] / (ads_all[:actual_T, c] + k_c)
+            channel_effect[s, c, :actual_T] = channel_beta[s, c, :actual_T] * sat
+
+    mu = baseline + channel_effect.sum(axis=1)
+    mu = np.maximum(mu, 0)
+
+    obs_full = data.account_creations.values[burn_in:].astype(float)
+    obs = obs_full[:T_fit]
+
+    indirect_alpha = {
+        f"{g} → {c}": float(rng.uniform(0.08, 0.35))
+        for g, c in INDIRECT_STRUCTURE
+    }
+
+    return MockPosterior(
+        channel_names=ALL_CHANNELS,
+        baseline=baseline,
+        channel_beta=channel_beta,
+        channel_k=channel_k,
+        channel_effect=channel_effect,
+        indirect_alpha=indirect_alpha,
+        mu=mu,
+        obs=obs,
+    )

@@ -1,0 +1,90 @@
+"""Tab 4: Forecasting & Budget Allocation."""
+
+from __future__ import annotations
+import numpy as np
+import pandas as pd
+import streamlit as st
+import plotly.graph_objects as go
+import plotly.express as px
+
+from dashboard.io import MockPosterior
+from data.loader import MMMData, ALL_CHANNELS
+from forecasting.engine import ScenarioForecaster
+from optimization.budget import optimize_budget
+
+
+def prepare_scenario_forecast(
+    posterior: MockPosterior,
+    horizon: int,
+    per_channel_mult: dict[str, float] | None = None,
+) -> dict:
+    S = posterior.channel_beta.shape[0]
+    N_CH = len(ALL_CHANNELS)
+
+    k_mean = posterior.channel_k.mean(axis=0)
+    beta_mean = posterior.channel_beta.mean(axis=(0, 2))
+    effect_mean = posterior.channel_effect.mean(axis=(0, 2))
+    denom = np.maximum(beta_mean - effect_mean, 1e-3)
+    approx_spend = np.maximum(k_mean * effect_mean / denom, 1000)
+
+    future_spend = np.tile(approx_spend, (horizon, 1)).astype(float)
+    if per_channel_mult:
+        for ch, mult in per_channel_mult.items():
+            c = ALL_CHANNELS.index(ch)
+            future_spend[:, c] *= mult
+
+    T_fit = posterior.channel_beta.shape[2]
+    beta_h = posterior.channel_beta[:, :, :min(horizon, T_fit)]
+    if beta_h.shape[2] < horizon:
+        pad = np.broadcast_to(posterior.channel_beta[:, :, -1:], (S, N_CH, horizon - beta_h.shape[2]))
+        beta_h = np.concatenate([beta_h, pad], axis=2)
+
+    bl_h = np.broadcast_to(posterior.baseline[:, :1], (S, horizon)).copy()
+
+    forecaster = ScenarioForecaster(
+        posterior_beta=beta_h,
+        baseline_samples=bl_h,
+        k_samples=posterior.channel_k,
+    )
+    r = forecaster.forecast(future_spend)
+    return {"mean": r.mean, "hdi_50": r.hdi_50, "hdi_95": r.hdi_95,
+            "total_mean": r.total_mean, "total_hdi_95": r.total_hdi_95}
+
+
+def render_forecasting(data: MMMData, posterior: MockPosterior) -> None:
+    st.header("Forecasting & Budget Allocation")
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.subheader("Scenario Planner")
+        horizon = st.slider("Forecast horizon (days)", 30, 180, 90, step=30, key="fc_horizon")
+        per_ch = {ch: st.slider(ch, 0.0, 3.0, 1.0, 0.1, key=f"fc_{ch}") for ch in ALL_CHANNELS}
+        result = prepare_scenario_forecast(posterior, horizon=horizon, per_channel_mult=per_ch)
+        days = np.arange(horizon)
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=days, y=result["mean"], mode="lines",
+                                  name="Mean", line=dict(color="#636EFA", width=2)))
+        fig.add_trace(go.Scatter(
+            x=list(days) + list(days[::-1]),
+            y=list(result["hdi_50"][:, 1]) + list(result["hdi_50"][::-1, 0]),
+            fill="toself", fillcolor="rgba(99,110,250,0.2)",
+            line=dict(color="rgba(0,0,0,0)"), name="50% CI"
+        ))
+        fig.update_layout(xaxis_title="Days ahead", yaxis_title="Account Creations", height=300)
+        st.plotly_chart(fig, use_container_width=True)
+        st.metric("Total Forecasted", f"{int(result['total_mean']):,}")
+
+    with col2:
+        st.subheader("Budget Optimizer")
+        budget = st.number_input("Total daily budget ($)", value=500_000, step=10_000, key="fc_budget")
+        k_m = posterior.channel_k.mean(axis=0).tolist()
+        b_m = posterior.channel_beta.mean(axis=(0, 2)).tolist()
+        alloc = optimize_budget(float(budget), ALL_CHANNELS, k_m, b_m)
+        alloc_df = pd.DataFrame([
+            {"Channel": ch, "Optimal Spend ($)": round(v, 0), "Share %": round(v / budget * 100, 1)}
+            for ch, v in alloc.items()
+        ]).sort_values("Optimal Spend ($)", ascending=False)
+        fig2 = px.pie(alloc_df, values="Optimal Spend ($)", names="Channel",
+                      title="Optimal Budget Allocation")
+        st.plotly_chart(fig2, use_container_width=True)
+        st.dataframe(alloc_df, use_container_width=True, hide_index=True)
