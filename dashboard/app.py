@@ -1,4 +1,13 @@
-"""Streamlit MMM Dashboard — 5-tab interface. Run: streamlit run dashboard/app.py"""
+"""Streamlit MMM Dashboard — 5-tab interface. Run: make dashboard"""
+
+import sys
+from pathlib import Path
+
+# Streamlit adds the script's own directory to sys.path, not the project root.
+# Insert project root so absolute imports (data.loader, model.*, etc.) work.
+_project_root = Path(__file__).resolve().parent.parent
+if str(_project_root) not in sys.path:
+    sys.path.insert(0, str(_project_root))
 
 import streamlit as st
 from dashboard.io import load_data, load_inference, make_mock_posterior
