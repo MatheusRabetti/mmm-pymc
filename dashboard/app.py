@@ -27,7 +27,7 @@ def main():
 
     tabs = st.tabs([
         "📊 Current State", "📈 Channel Analysis", "🔗 Indirect Effects",
-        "🔮 Forecasting", "🎯 Evaluation",
+        "🔮 Forecasting", "🎯 Evaluation", "🏦 Multi-Stage", "🗺️ Geography",
     ])
 
     from dashboard.tab_current import render_current_state
@@ -35,12 +35,16 @@ def main():
     from dashboard.tab_indirect import render_indirect_effects
     from dashboard.tab_forecast import render_forecasting
     from dashboard.tab_eval import render_evaluation
+    from dashboard.tab_multistage import render_multistage
+    from dashboard.tab_geo import render_geo_analysis
 
     with tabs[0]: render_current_state(data, posterior)
     with tabs[1]: render_channel_analysis(data, posterior)
     with tabs[2]: render_indirect_effects(data, posterior)
     with tabs[3]: render_forecasting(data, posterior)
     with tabs[4]: render_evaluation(data, posterior)
+    with tabs[5]: render_multistage(data, posterior)
+    with tabs[6]: render_geo_analysis(data, posterior)
 
 
 if __name__ == "__main__":

@@ -61,3 +61,52 @@ def test_prepare_eval_metrics():
     assert "mae" in summary
     assert "coverage_50" in summary
     assert 0.0 <= summary["coverage_50"] <= 1.0
+
+# ── Multi-stage tab ───────────────────────────────────────────────────
+
+def test_mock_posterior_has_funded_fields():
+    mock = make_mock_posterior(n_samples=20, T_fit=100)
+    assert hasattr(mock, "funded_obs")
+    assert hasattr(mock, "mu_funded")
+    assert hasattr(mock, "funding_rate_df")
+    assert mock.funded_obs.shape == mock.obs.shape
+    assert mock.mu_funded.shape == (20, mock.obs.shape[0])
+
+def test_funded_obs_le_ac():
+    mock = make_mock_posterior(n_samples=20, T_fit=100)
+    assert (mock.funded_obs <= mock.obs).all()
+
+def test_mu_funded_nonnegative():
+    mock = make_mock_posterior(n_samples=20, T_fit=100)
+    assert (mock.mu_funded >= 0).all()
+
+def test_prepare_funding_by_channel():
+    from dashboard.tab_multistage import prepare_funding_by_channel
+    mock = make_mock_posterior(n_samples=10, T_fit=50)
+    df = prepare_funding_by_channel(mock.funding_rate_df)
+    assert "channel" in df.columns
+    assert "funding_rate" in df.columns
+    assert "median_days_to_fund" in df.columns
+    assert (df["funding_rate"] > 0).all()
+    assert (df["median_days_to_fund"] > 0).all()
+
+# ── Geo tab ───────────────────────────────────────────────────────────
+
+def test_prepare_ac_by_geo():
+    from dashboard.tab_geo import prepare_ac_by_geo
+    from data.loader import load_hierarchical_data
+    hier = load_hierarchical_data(burn_in=60)
+    df = prepare_ac_by_geo(hier.ac_gp, hier.dates)
+    assert "geo" in df.columns
+    assert "account_creations" in df.columns
+    assert set(df["geo"].unique()) == set(["California", "Texas", "Florida", "New York", "Illinois"])
+    assert (df["account_creations"] >= 0).all()
+
+def test_prepare_metrics_table():
+    from dashboard.tab_geo import prepare_metrics_table
+    from data.loader import load_hierarchical_data
+    hier = load_hierarchical_data(burn_in=60)
+    df = prepare_metrics_table(hier.ac_gp, hier.spend_gp)
+    assert len(df) == 5
+    assert "Geography" in df.columns
+    assert "Total Signups" in df.columns

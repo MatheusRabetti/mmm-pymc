@@ -5,7 +5,8 @@ import numpy as np
 from dataclasses import dataclass
 from pathlib import Path
 
-from data.loader import load_dataset, MMMData, GEN_CHANNELS, CAP_CHANNELS, ALL_CHANNELS
+import pandas as pd
+from data.loader import load_dataset, MMMData, GEN_CHANNELS, CAP_CHANNELS, ALL_CHANNELS, DATASET_DIR
 
 
 @dataclass
@@ -18,6 +19,10 @@ class MockPosterior:
     indirect_alpha: dict[str, float]   # "gen → cap" → alpha
     mu: np.ndarray                     # (S, T_fit) total predicted AC
     obs: np.ndarray                    # (T_fit,) actual account creations
+    # Stage-2 (funded accounts)
+    funded_obs: np.ndarray             # (T_fit,) actual funded accounts
+    mu_funded: np.ndarray              # (S, T_fit) predicted funded accounts
+    funding_rate_df: pd.DataFrame      # channel × product funding rates (truth)
 
 
 def load_data() -> MMMData:
@@ -113,6 +118,39 @@ def make_mock_posterior(
         for g, c in INDIRECT_STRUCTURE
     }
 
+    # ── Stage-2: funded accounts ──────────────────────────────────────
+    funded_obs = data.funded_accounts.values[burn_in:burn_in + actual_T].astype(float)
+
+    # Load true funding rates for display
+    try:
+        funding_rate_df = pd.read_csv(DATASET_DIR / "truth" / "true_funding_rates.csv")
+    except Exception:
+        funding_rate_df = pd.DataFrame(columns=["channel", "product", "funding_rate", "median_days_to_fund"])
+
+    # Mock predicted funded accounts: global funding rate * lagged AC
+    from scipy.signal import fftconvolve
+    from scipy.stats import lognorm as _lognorm
+    _delay_days = np.arange(1, 61, dtype=float)
+    _delay_w = _lognorm.pdf(_delay_days, s=0.55, scale=14)
+    _delay_w /= _delay_w.sum()
+
+    # Channel-weighted mean funding rate from truth data
+    if not funding_rate_df.empty:
+        mean_fr = funding_rate_df["funding_rate"].mean()
+    else:
+        mean_fr = 0.42
+
+    mu_funded = np.zeros((n_samples, actual_T))
+    for s in range(n_samples):
+        fr_s = rng.normal(mean_fr, 0.03)
+        fr_s = float(np.clip(fr_s, 0.1, 0.9))
+        # Convolve account creations with log-normal delay kernel
+        padded = np.concatenate([np.zeros(60), obs])
+        conv = fftconvolve(padded, _delay_w[::-1], mode="valid")[:actual_T]
+        mu_funded[s] = np.maximum(fr_s * conv, 0)
+
+    mu_funded = np.minimum(mu_funded, obs[None, :])  # funded ≤ created
+
     return MockPosterior(
         channel_names=ALL_CHANNELS,
         baseline=baseline,
@@ -122,4 +160,7 @@ def make_mock_posterior(
         indirect_alpha=indirect_alpha,
         mu=mu,
         obs=obs,
+        funded_obs=funded_obs,
+        mu_funded=mu_funded,
+        funding_rate_df=funding_rate_df,
     )
