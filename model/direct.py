@@ -25,6 +25,8 @@ def build_direct_effects(
     channel_names: list[str] | None = None,
     sigma_prior: float = 0.4,
     dynamic_saturation: bool = False,
+    log_scale: bool = False,
+    doy: np.ndarray | None = None,
 ) -> pt.TensorVariable:
     """
     Build direct channel effect components for all channels.
@@ -74,6 +76,9 @@ def build_direct_effects(
             lb=roi_lb[c],
             ub=roi_ub[c],
             sigma_prior=sigma_prior,
+            doy=doy,
+            use_locally_periodic=(doy is not None),
+            log_scale=log_scale,
         )
 
         spend_c = pt.as_tensor_variable(adstocked_spend[:, c])

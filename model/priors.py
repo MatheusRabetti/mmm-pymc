@@ -52,6 +52,19 @@ CHANNEL_PRIORS: dict[str, dict] = {
     },
 }
 
+import math as _math
+
+
+def _add_log_bounds(priors: dict) -> dict:
+    """Add log-scale ROI bounds derived from linear-scale bounds."""
+    for ch, p in priors.items():
+        p["roi_lb_log"] = _math.log(p["roi_lb"])
+        p["roi_ub_log"] = _math.log(p["roi_ub"])
+    return priors
+
+
+CHANNEL_PRIORS = _add_log_bounds(CHANNEL_PRIORS)
+
 ADSTOCK_PARAMS: dict[str, dict] = {
     "TV":               {"peak_day": 7,  "half_life": 14},
     "YouTube":          {"peak_day": 4,  "half_life": 8},

@@ -32,3 +32,29 @@ def test_direct_effects_nonnegative():
         idata = pm.sample_prior_predictive(draws=100, random_seed=1)
     vals = idata.prior["direct_total"].values
     assert (vals >= 0).all()
+
+
+def test_direct_effects_log_scale():
+    """Log-scale beta must produce non-negative values via exp() wrapper."""
+    import numpy as np
+    from model.priors import CHANNEL_PRIORS
+    T, C = 40, 3
+    spend = np.random.default_rng(0).uniform(10_000, 200_000, (T, C))
+    channels = ["TV", "YouTube", "Meta Prospecting"]
+    doy = np.arange(T) % 365
+
+    roi_lb_log = [CHANNEL_PRIORS[ch]["roi_lb_log"] for ch in channels]
+    roi_ub_log = [CHANNEL_PRIORS[ch]["roi_ub_log"] for ch in channels]
+
+    with pm.Model():
+        effects = build_direct_effects(
+            "d_log", adstocked_spend=spend,
+            saturation_k_priors=[50_000] * C,
+            roi_lb=roi_lb_log, roi_ub=roi_ub_log,
+            channel_names=channels, log_scale=True,
+            doy=doy,
+        )
+        idata = pm.sample_prior_predictive(draws=100, random_seed=5)
+
+    vals = idata.prior["d_log_total"].values
+    assert (vals >= 0).all()
