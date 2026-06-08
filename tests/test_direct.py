@@ -11,10 +11,12 @@ def test_direct_effects_shape():
     with pm.Model():
         effects = build_direct_effects(
             name="direct",
-            adstocked_spend=spend,
+            raw_spend=spend,
             saturation_k_priors=[50_000] * C,
             roi_lb=[0.5] * C,
             roi_ub=[10.0] * C,
+            peak_days=[3] * C,
+            half_lives=[6] * C,
         )
         idata = pm.sample_prior_predictive(draws=30, random_seed=0)
     vals = idata.prior["direct_total"].values
@@ -24,10 +26,12 @@ def test_direct_effects_nonnegative():
     with pm.Model():
         effects = build_direct_effects(
             name="direct",
-            adstocked_spend=spend,
+            raw_spend=spend,
             saturation_k_priors=[50_000] * C,
             roi_lb=[0.5] * C,
             roi_ub=[10.0] * C,
+            peak_days=[3] * C,
+            half_lives=[6] * C,
         )
         idata = pm.sample_prior_predictive(draws=100, random_seed=1)
     vals = idata.prior["direct_total"].values
@@ -48,9 +52,11 @@ def test_direct_effects_log_scale():
 
     with pm.Model():
         effects = build_direct_effects(
-            "d_log", adstocked_spend=spend,
+            "d_log", raw_spend=spend,
             saturation_k_priors=[50_000] * C,
             roi_lb=roi_lb_log, roi_ub=roi_ub_log,
+            peak_days=[3] * C,
+            half_lives=[6] * C,
             channel_names=channels, log_scale=True,
             doy=doy,
         )

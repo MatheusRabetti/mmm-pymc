@@ -43,7 +43,7 @@ def apply_adstock(
     T = len(spend)
     L = len(weights) - 1
     padded = np.concatenate([np.zeros(L), spend])
-    conv = fftconvolve(padded, weights[::-1], mode="valid")
+    conv = fftconvolve(padded, weights, mode="valid")
     return conv[:T]
 
 
@@ -63,3 +63,31 @@ def adstock_all_channels(
     for c in range(C):
         result[:, c] = apply_adstock(spend_matrix[:, c], peak_days[c], half_lives[c], max_lag)
     return result
+
+
+def make_adstock_toeplitz(T: int, weights: np.ndarray) -> np.ndarray:
+    """
+    Build a (T, T) lower-triangular Toeplitz adstock matrix.
+
+    result[t, s] = weights[t-s]  if t >= s and t-s < len(weights), else 0.
+    Enables in-model adstock: adstocked[t] = Σ_s W[t,s] * effect[s] = W @ effect
+    """
+    L = len(weights)
+    W = np.zeros((T, T), dtype=np.float64)
+    for lag in range(L):
+        if lag == 0:
+            diag_idx = np.arange(T)
+        else:
+            diag_idx = np.arange(lag, T)
+        W[diag_idx, diag_idx - lag] = weights[lag]
+    return W
+
+
+def adstock_pytensor(effect: "pt.TensorVariable", toeplitz: np.ndarray) -> "pt.TensorVariable":
+    """
+    Apply adstock to a (T,) pytensor effect tensor using a pre-built Toeplitz matrix.
+    Equivalent to W @ effect. Gradient flows through effect only (W is constant).
+    """
+    import pytensor.tensor as pt
+    W = pt.as_tensor_variable(toeplitz)
+    return pt.dot(W, effect)

@@ -5,8 +5,8 @@ from model.indirect import build_indirect_effects
 T = 40
 N_GEN = 6
 N_CAP = 3
-gen_adstocked = np.random.default_rng(0).uniform(1_000, 50_000, (T, N_GEN))
-cap_adstocked = np.random.default_rng(1).uniform(500, 30_000, (T, N_CAP))
+raw_gen_spend = np.random.default_rng(0).uniform(1_000, 50_000, (T, N_GEN))
+raw_cap_spend = np.random.default_rng(1).uniform(500, 30_000, (T, N_CAP))
 
 INDIRECT_STRUCTURE = [
     (0, 0, "TV → Brand Search"),
@@ -22,12 +22,16 @@ def test_indirect_total_shape():
     with pm.Model():
         total = build_indirect_effects(
             name="indirect",
-            gen_adstocked=gen_adstocked,
-            cap_adstocked=cap_adstocked,
+            raw_gen_spend=raw_gen_spend,
+            raw_cap_spend=raw_cap_spend,
             structure=INDIRECT_STRUCTURE,
             roi_lb=0.1,
             roi_ub=5.0,
             k_priors=[20_000, 15_000, 15_000],
+            peak_days_gen=[3] * N_GEN,
+            half_lives_gen=[6] * N_GEN,
+            peak_days_cap=[0] * N_CAP,
+            half_lives_cap=[1] * N_CAP,
         )
         idata = pm.sample_prior_predictive(draws=30, random_seed=0)
     vals = idata.prior["indirect_total"].values
@@ -37,12 +41,16 @@ def test_indirect_nonnegative():
     with pm.Model():
         total = build_indirect_effects(
             name="indirect",
-            gen_adstocked=gen_adstocked,
-            cap_adstocked=cap_adstocked,
+            raw_gen_spend=raw_gen_spend,
+            raw_cap_spend=raw_cap_spend,
             structure=INDIRECT_STRUCTURE,
             roi_lb=0.1,
             roi_ub=5.0,
             k_priors=[20_000, 15_000, 15_000],
+            peak_days_gen=[3] * N_GEN,
+            half_lives_gen=[6] * N_GEN,
+            peak_days_cap=[0] * N_CAP,
+            half_lives_cap=[1] * N_CAP,
         )
         idata = pm.sample_prior_predictive(draws=100, random_seed=1)
     vals = idata.prior["indirect_total"].values

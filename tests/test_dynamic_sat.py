@@ -11,9 +11,10 @@ def test_static_saturation_still_works():
     """Backward-compatible: dynamic_saturation=False (default) must still pass."""
     with pm.Model():
         effects = build_direct_effects(
-            "d", adstocked_spend=spend,
+            "d", raw_spend=spend,
             saturation_k_priors=[50_000] * C,
             roi_lb=[0.5] * C, roi_ub=[8.0] * C,
+            peak_days=[3] * C, half_lives=[6] * C,
         )
         idata = pm.sample_prior_predictive(draws=20, random_seed=0)
     vals = idata.prior["d_total"].values
@@ -22,9 +23,10 @@ def test_static_saturation_still_works():
 def test_dynamic_saturation_shape():
     with pm.Model():
         effects = build_direct_effects(
-            "d2", adstocked_spend=spend,
+            "d2", raw_spend=spend,
             saturation_k_priors=[50_000] * C,
             roi_lb=[0.5] * C, roi_ub=[8.0] * C,
+            peak_days=[3] * C, half_lives=[6] * C,
             dynamic_saturation=True,
         )
         idata = pm.sample_prior_predictive(draws=20, random_seed=1)
@@ -34,9 +36,10 @@ def test_dynamic_saturation_shape():
 def test_dynamic_saturation_nonnegative():
     with pm.Model():
         effects = build_direct_effects(
-            "d3", adstocked_spend=spend,
+            "d3", raw_spend=spend,
             saturation_k_priors=[50_000] * C,
             roi_lb=[0.5] * C, roi_ub=[8.0] * C,
+            peak_days=[3] * C, half_lives=[6] * C,
             dynamic_saturation=True,
         )
         idata = pm.sample_prior_predictive(draws=50, random_seed=2)
