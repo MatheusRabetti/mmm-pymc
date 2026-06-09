@@ -10,7 +10,9 @@ if str(_project_root) not in sys.path:
     sys.path.insert(0, str(_project_root))
 
 import streamlit as st
-from dashboard.io import load_data, load_inference, make_mock_posterior
+from dashboard.io import (
+    load_data, load_inference, make_mock_posterior, inference_to_posterior,
+)
 
 
 def main():
@@ -20,10 +22,12 @@ def main():
     data = load_data()
     idata = load_inference()
     if idata is None:
-        st.info("No inference results found — running in demo mode with mock posterior.")
+        st.warning("⚠️ No trained model found (`inference_results.nc`). "
+                   "Showing **demo mode** with a mock posterior. Run `uv run python train.py` to fit the model.")
         posterior = make_mock_posterior()
     else:
-        posterior = None
+        st.success("✅ Showing results from the **trained** model posterior (`inference_results.nc`).")
+        posterior = inference_to_posterior(idata, data)
 
     tabs = st.tabs([
         "📊 Current State", "📈 Channel Analysis", "🔗 Indirect Effects",

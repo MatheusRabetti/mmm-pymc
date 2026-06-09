@@ -29,6 +29,98 @@ def load_data() -> MMMData:
     return load_dataset()
 
 
+def inference_to_posterior(idata, data: MMMData, burn_in: int = 60) -> MockPosterior:
+    """
+    Convert a trained ArviZ InferenceData (from build_mmm + NUTS) into the
+    MockPosterior interface the dashboard tabs consume.
+
+    Assembles channel arrays in ALL_CHANNELS order:
+      - 6 generation channels from direct_{ch}_beta / _k / _effect
+      - 3 capture channels from indirect_cap{l}_beta / _k / _effect
+    """
+    from model.priors import INDIRECT_STRUCTURE
+
+    post = idata.posterior
+
+    def _flat(var: str) -> np.ndarray:
+        """Flatten (chain, draw, ...) -> (S, ...)."""
+        arr = post[var].values
+        return arr.reshape((-1,) + arr.shape[2:])
+
+    T_fit = post["mu"].shape[-1]
+    baseline = _flat("baseline")            # (S, T_fit)
+    mu       = _flat("mu")                   # (S, T_fit)
+    S = mu.shape[0]
+    N_CH = len(ALL_CHANNELS)
+
+    channel_beta   = np.zeros((S, N_CH, T_fit))
+    channel_k      = np.zeros((S, N_CH))
+    channel_effect = np.zeros((S, N_CH, T_fit))
+
+    # Generation channels: direct_{ch}_*
+    for c, ch in enumerate(GEN_CHANNELS):
+        cn = ch.replace(" ", "_").lower()
+        channel_beta[:, c, :]   = _flat(f"direct_{cn}_beta")
+        channel_k[:, c]         = _flat(f"direct_{cn}_k")
+        channel_effect[:, c, :] = _flat(f"direct_{cn}_effect")
+
+    # Capture channels: indirect_cap{l}_*
+    for l, ch in enumerate(CAP_CHANNELS):
+        c = len(GEN_CHANNELS) + l
+        channel_beta[:, c, :]   = _flat(f"indirect_cap{l}_beta")
+        channel_k[:, c]         = _flat(f"indirect_cap{l}_k")
+        channel_effect[:, c, :] = _flat(f"indirect_cap{l}_effect")
+
+    # Indirect alpha posterior means, keyed "gen → cap"
+    indirect_alpha = {}
+    for g, c in INDIRECT_STRUCTURE:
+        label_clean = f"{g} → {c}".replace(" ", "_").replace("→", "to").lower()
+        var = f"indirect_alpha_{label_clean}"
+        if var in post.data_vars:
+            indirect_alpha[f"{g} → {c}"] = float(post[var].values.mean())
+
+    obs = data.account_creations.values[burn_in:burn_in + T_fit].astype(float)
+
+    # Stage-1 model has no funded-account head; derive funded predictions the
+    # same way the mock does (funding rate × log-normal delay applied to obs),
+    # so the Multi-Stage tab stays functional with the trained Stage-1 posterior.
+    funded_obs = data.funded_accounts.values[burn_in:burn_in + T_fit].astype(float)
+    try:
+        funding_rate_df = pd.read_csv(DATASET_DIR / "truth" / "true_funding_rates.csv")
+        mean_fr = float(funding_rate_df["funding_rate"].mean())
+    except Exception:
+        funding_rate_df = pd.DataFrame(
+            columns=["channel", "product", "funding_rate", "median_days_to_fund"])
+        mean_fr = 0.42
+
+    from scipy.signal import fftconvolve
+    from scipy.stats import lognorm as _lognorm
+    _delay_days = np.arange(1, 61, dtype=float)
+    _delay_w = _lognorm.pdf(_delay_days, s=0.55, scale=14)
+    _delay_w /= _delay_w.sum()
+    # Apply the same delay kernel to each posterior mu draw → predicted funded
+    mu_funded = np.zeros((S, T_fit))
+    for s in range(S):
+        padded = np.concatenate([np.zeros(60), mu[s]])
+        conv = fftconvolve(padded, _delay_w[::-1], mode="valid")[:T_fit]
+        mu_funded[s] = np.maximum(mean_fr * conv, 0)
+    mu_funded = np.minimum(mu_funded, obs[None, :])
+
+    return MockPosterior(
+        channel_names=ALL_CHANNELS,
+        baseline=baseline,
+        channel_beta=channel_beta,
+        channel_k=channel_k,
+        channel_effect=channel_effect,
+        indirect_alpha=indirect_alpha,
+        mu=mu,
+        obs=obs,
+        funded_obs=funded_obs,
+        mu_funded=mu_funded,
+        funding_rate_df=funding_rate_df,
+    )
+
+
 def load_inference(path: str = "inference_results.nc"):
     """Load ArviZ InferenceData. Returns None if file not found."""
     import arviz as az

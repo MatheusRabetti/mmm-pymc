@@ -121,3 +121,53 @@ def test_brand_search_dollar_waterfall():
     assert "daily_spend_usd" in df.columns
     assert len(df) >= 2
     assert (df["daily_spend_usd"] >= 0).all()
+
+# ── Trained-model adapter ──────────────────────────────────────────────
+
+import os
+import pytest
+
+_TRAINED = os.path.exists("inference_results.nc")
+
+@pytest.mark.skipif(not _TRAINED, reason="no trained inference_results.nc present")
+def test_inference_to_posterior_shapes():
+    """The adapter must produce a MockPosterior the tabs can consume."""
+    import arviz as az
+    from dashboard.io import inference_to_posterior, load_data, MockPosterior
+    idata = az.from_netcdf("inference_results.nc")
+    data = load_data()
+    post = inference_to_posterior(idata, data)
+    assert isinstance(post, MockPosterior)
+    S = post.mu.shape[0]
+    T_fit = post.mu.shape[1]
+    assert post.channel_beta.shape == (S, 9, T_fit)
+    assert post.channel_k.shape == (S, 9)
+    assert post.channel_effect.shape == (S, 9, T_fit)
+    assert post.obs.shape == (T_fit,)
+    assert post.funded_obs.shape == (T_fit,)
+    assert (post.mu >= 0).all()
+    assert len(post.indirect_alpha) > 0
+
+@pytest.mark.skipif(not _TRAINED, reason="no trained inference_results.nc present")
+def test_trained_posterior_feeds_all_tabs():
+    """Every tab's data-prep function must accept the trained posterior."""
+    import arviz as az
+    from dashboard.io import inference_to_posterior, load_data
+    from dashboard.tab_current import prepare_contribution_data
+    from dashboard.tab_channels import prepare_saturation_curve
+    from dashboard.tab_indirect import prepare_indirect_waterfall, prepare_dollar_waterfall
+    from dashboard.tab_forecast import prepare_scenario_forecast
+    from dashboard.tab_eval import prepare_eval_summary
+    from dashboard.tab_multistage import prepare_funding_by_channel
+
+    idata = az.from_netcdf("inference_results.nc")
+    data = load_data()
+    post = inference_to_posterior(idata, data)
+
+    assert (prepare_contribution_data(post, n_days=90)["contribution"] >= 0).all()
+    assert (prepare_saturation_curve(post, channel="TV")["effect_mean"] >= 0).all()
+    assert len(prepare_indirect_waterfall(post)) > 0
+    assert (prepare_dollar_waterfall(post, data, capture_channel="Brand Search")["daily_spend_usd"] >= 0).all()
+    assert prepare_scenario_forecast(post, horizon=30)["mean"].shape == (30,)
+    assert 0.0 <= prepare_eval_summary(post, holdout_days=60)["coverage_50"] <= 1.0
+    assert (prepare_funding_by_channel(post.funding_rate_df)["funding_rate"] > 0).all()

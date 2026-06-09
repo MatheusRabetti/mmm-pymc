@@ -19,7 +19,7 @@ class InferenceConfig:
     chains: int = 4
     target_accept: float = 0.9
     random_seed: int = 42
-    nuts_sampler: str = "numpyro"
+    nuts_sampler: str = "nutpie"
     return_inferencedata: bool = True
 
 
@@ -41,7 +41,7 @@ def run_inference(model: pm.Model, config: InferenceConfig | None = None) -> az.
             random_seed=config.random_seed,
             nuts_sampler=config.nuts_sampler,
             return_inferencedata=config.return_inferencedata,
-            progressbar=True,
+            progressbar=False,
         )
         pm.sample_posterior_predictive(idata, extend_inferencedata=True)
 
@@ -62,7 +62,7 @@ def extract_channel_roi(idata: az.InferenceData, channel_names: list[str]) -> di
         if beta_var in posterior:
             beta_samples = posterior[beta_var].values.reshape(-1, posterior[beta_var].shape[-1])
             mean_roi = beta_samples.mean(axis=1).mean()
-            hdi_50 = az.hdi(beta_samples.mean(axis=1), hdi_prob=0.5)
-            hdi_95 = az.hdi(beta_samples.mean(axis=1), hdi_prob=0.95)
+            hdi_50 = az.hdi(beta_samples.mean(axis=1), prob=0.5)
+            hdi_95 = az.hdi(beta_samples.mean(axis=1), prob=0.95)
             result[ch] = {"mean": float(mean_roi), "hdi_50": hdi_50, "hdi_95": hdi_95}
     return result
