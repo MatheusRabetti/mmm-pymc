@@ -27,30 +27,23 @@ class ExperimentCalibration:
         self.experiments["start_date"] = pd.to_datetime(self.experiments["start_date"])
         self.experiments["end_date"]   = pd.to_datetime(self.experiments["end_date"])
 
-    def build_priors(self, dates: pd.DatetimeIndex, burn_in: int = 60) -> dict[str, ExperimentPrior]:
-        """
-        Build experiment priors for each channel that has an experiment.
-
-        Returns dict: channel_name → ExperimentPrior
-        """
+    def build_priors(self, dates: pd.DatetimeIndex, burn_in: int = 60) -> list[ExperimentPrior]:
+        """Build one ExperimentPrior per experiment row (supports multiple per channel)."""
         fit_dates = dates[burn_in:]
-        priors: dict[str, ExperimentPrior] = {}
+        priors: list[ExperimentPrior] = []
 
         for _, row in self.experiments.iterrows():
             mask = (fit_dates >= row["start_date"]) & (fit_dates <= row["end_date"])
             if not mask.any():
                 continue
 
-            roi_mu    = float(row["lift_estimate"])
-            roi_sigma = float(row["standard_error"])
-
-            priors[row["channel"]] = ExperimentPrior(
+            priors.append(ExperimentPrior(
                 channel=row["channel"],
-                roi_mu=roi_mu,
-                roi_sigma=roi_sigma,
+                roi_mu=float(row["lift_estimate"]),
+                roi_sigma=float(row["standard_error"]),
                 window_mask=np.asarray(mask),
                 experiment_id=row["experiment_id"],
-            )
+            ))
 
         return priors
 
@@ -59,6 +52,6 @@ def build_experiment_priors(
     experiments_df: pd.DataFrame,
     dates: pd.DatetimeIndex,
     burn_in: int = 60,
-) -> dict[str, ExperimentPrior]:
+) -> list[ExperimentPrior]:
     """Convenience wrapper around ExperimentCalibration."""
     return ExperimentCalibration(experiments_df).build_priors(dates, burn_in)

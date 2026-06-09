@@ -126,14 +126,14 @@ def build_mmm(data: MMMData) -> tuple[pm.Model, dict]:
             cal = ExperimentCalibration(data.experiments)
             exp_priors = cal.build_priors(data.dates, burn_in=burn_in)
 
-            for ch, ep in exp_priors.items():
-                ch_name = ch.replace(" ", "_").lower()
+            for ep in exp_priors:
+                ch_name = ep.channel.replace(" ", "_").lower()
                 var_name = f"direct_{ch_name}_beta"
                 if var_name in model.named_vars:
                     beta_ch = model.named_vars[var_name]
                     window_mean_roi = pt.mean(beta_ch[ep.window_mask])
                     pm.Potential(
-                        f"exp_calibration_{ch_name}",
+                        f"exp_{ep.experiment_id}_{ch_name}",
                         pm.logp(
                             pm.Normal.dist(mu=ep.roi_mu, sigma=ep.roi_sigma * 2),
                             window_mean_roi,
