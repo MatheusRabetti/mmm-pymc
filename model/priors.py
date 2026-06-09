@@ -65,6 +65,20 @@ def _add_log_bounds(priors: dict) -> dict:
 
 CHANNEL_PRIORS = _add_log_bounds(CHANNEL_PRIORS)
 
+# CPA priors: expected cost per account creation per channel ($ per signup).
+# Lower = more efficient. Soft priors — data can override.
+CPA_PRIORS: dict[str, dict] = {
+    "TV":               {"cpa_lb":  20.0,  "cpa_ub": 300.0},
+    "YouTube":          {"cpa_lb":  15.0,  "cpa_ub": 200.0},
+    "Meta Prospecting": {"cpa_lb":  10.0,  "cpa_ub": 150.0},
+    "TikTok":           {"cpa_lb":   8.0,  "cpa_ub": 120.0},
+    "Display":          {"cpa_lb":  15.0,  "cpa_ub": 200.0},
+    "Podcast":          {"cpa_lb":  20.0,  "cpa_ub": 250.0},
+    "Brand Search":     {"cpa_lb":   5.0,  "cpa_ub":  80.0},
+    "Affiliate":        {"cpa_lb":  10.0,  "cpa_ub": 100.0},
+    "Marketplace":      {"cpa_lb":  10.0,  "cpa_ub": 100.0},
+}
+
 ADSTOCK_PARAMS: dict[str, dict] = {
     "TV":               {"peak_day": 7,  "half_life": 14},
     "YouTube":          {"peak_day": 4,  "half_life": 8},

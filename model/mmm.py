@@ -19,7 +19,7 @@ from model.baseline import build_baseline
 from model.direct import build_direct_effects
 from model.indirect import build_indirect_effects
 from model.promotions import build_promotion_effect
-from model.priors import CHANNEL_PRIORS, ADSTOCK_PARAMS, INDIRECT_STRUCTURE, MODEL_CONFIG
+from model.priors import CHANNEL_PRIORS, ADSTOCK_PARAMS, INDIRECT_STRUCTURE, MODEL_CONFIG, CPA_PRIORS
 
 
 
@@ -96,6 +96,22 @@ def build_mmm(data: MMMData) -> tuple[pm.Model, dict]:
             channel_names=GEN_CHANNELS,
             doy=doy_fit,
         )
+
+        # ── CPA soft priors ───────────────────────────────────────────
+        for c_idx, ch in enumerate(GEN_CHANNELS):
+            ch_name = ch.replace(" ", "_").lower()
+            effect_var = f"direct_{ch_name}_effect"
+            if effect_var in model.named_vars:
+                ch_effect = model.named_vars[effect_var]  # (T_fit,)
+                ch_spend  = pt.as_tensor_variable(raw_gen_fit[:, c_idx])
+                mean_cpa  = pt.sum(ch_spend) / (pt.sum(ch_effect) + 1e-6)
+                cpa_p = CPA_PRIORS[ch]
+                cpa_center = (cpa_p["cpa_lb"] + cpa_p["cpa_ub"]) / 2
+                cpa_sigma  = (cpa_p["cpa_ub"] - cpa_p["cpa_lb"]) / 4
+                pm.Potential(
+                    f"cpa_prior_{ch_name}",
+                    pm.logp(pm.Normal.dist(mu=cpa_center, sigma=cpa_sigma), mean_cpa),
+                )
 
         cap_k_priors = [CHANNEL_PRIORS[ch]["saturation_k"] for ch in CAP_CHANNELS]
         indirect_total = build_indirect_effects(
