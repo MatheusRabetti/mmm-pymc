@@ -110,3 +110,14 @@ def test_prepare_metrics_table():
     assert len(df) == 5
     assert "Geography" in df.columns
     assert "Total Signups" in df.columns
+
+def test_brand_search_dollar_waterfall():
+    from dashboard.tab_indirect import prepare_dollar_waterfall
+    from data.loader import load_dataset
+    data = load_dataset()
+    mock = make_mock_posterior(n_samples=10, T_fit=100)
+    df = prepare_dollar_waterfall(mock, data, capture_channel="Brand Search")
+    assert "component" in df.columns
+    assert "daily_spend_usd" in df.columns
+    assert len(df) >= 2
+    assert (df["daily_spend_usd"] >= 0).all()
