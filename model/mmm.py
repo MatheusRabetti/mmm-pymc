@@ -130,7 +130,18 @@ def build_mmm(data: MMMData) -> tuple[pm.Model, dict]:
 
         promo_effect = build_promotion_effect("promo", promo_indicators, promo_names)
 
-        mu = pm.Deterministic("mu", baseline + direct_total + indirect_total + promo_effect)
+        # ── Spike × channel interaction (multiplicative) ───────────────
+        from model.promotions import build_spike_channel_interaction
+        N_GEN = len(GEN_CHANNELS)
+        promo_boost_gen = build_spike_channel_interaction(
+            "promo_boost", T=T_fit, C=N_GEN,
+            promo_indicators=promo_indicators, promo_names=promo_names,
+        )  # (T_fit, N_GEN)
+        # Average boost across gen channels → scalar-per-time multiplier on direct total
+        mean_boost = pt.mean(promo_boost_gen, axis=1)  # (T_fit,)
+        boosted_direct = pm.Deterministic("direct_boosted", direct_total * (1 + mean_boost))
+
+        mu = pm.Deterministic("mu", baseline + boosted_direct + indirect_total + promo_effect)
         mu_safe = pm.math.maximum(mu, 1e-3)
 
         alpha_nb = pm.HalfNormal("alpha_nb", sigma=MODEL_CONFIG["nb_alpha_sigma"])

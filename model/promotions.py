@@ -135,3 +135,29 @@ def build_promotion_effect_al(
 
     total = pm.Deterministic(f"{name}_al_effect", pos_total + neg_total)
     return total
+
+
+def build_spike_channel_interaction(
+    name: str,
+    T: int,
+    C: int,
+    promo_indicators: np.ndarray,
+    promo_names: list[str],
+) -> pt.TensorVariable:
+    """
+    Multiplicative spike × channel interaction.
+
+    Returns (T, C) tensor of promotional effectiveness boosts.
+    Multiply channel beta/effect by (1 + boost) to amplify ROI during promotions.
+
+    delta_c_p ~ HalfNormal(sigma=0.1) per channel × promotion group.
+    boost_t_c = Σ_p delta_c_p · indicator_p_t
+
+    Small prior sigma (0.1) ⇒ modest, data-driven boost.
+    """
+    _, P = promo_indicators.shape
+    indicators_tensor = pt.as_tensor_variable(promo_indicators.astype("float64"))  # (T, P)
+    delta = pm.HalfNormal(f"{name}_delta", sigma=0.1, shape=(C, P))                # (C, P)
+    # boost_t_c = Σ_p indicator_t_p · delta_c_p  ⇒  (T, P) @ (P, C) = (T, C)
+    boost = pm.Deterministic(name, pt.dot(indicators_tensor, delta.T))
+    return boost

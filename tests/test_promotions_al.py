@@ -47,3 +47,38 @@ def test_pullback_is_negative():
     post_bf = vals[:, 25:35].mean()
     far_quiet = vals[:, 100:110].mean()
     assert post_bf < far_quiet + 50
+
+
+from model.promotions import build_spike_channel_interaction
+
+def test_spike_channel_interaction_shape():
+    import numpy as np
+    import pymc as pm
+    T, C = 60, 3
+    PROMO_NAMES = ["Black Friday", "Tax Season"]
+    indicators = np.zeros((T, 2))
+    indicators[10:14, 0] = 1
+    indicators[30:45, 1] = 1
+    with pm.Model():
+        boost = build_spike_channel_interaction(
+            "boost", T=T, C=C,
+            promo_indicators=indicators, promo_names=PROMO_NAMES,
+        )
+        idata = pm.sample_prior_predictive(draws=30, random_seed=20)
+    vals = idata.prior["boost"].values
+    assert vals.shape[-2:] == (T, C)
+
+def test_spike_channel_interaction_nonnegative():
+    import numpy as np
+    import pymc as pm
+    T, C = 60, 2
+    indicators = np.zeros((T, 1))
+    indicators[5:10, 0] = 1
+    with pm.Model():
+        boost = build_spike_channel_interaction(
+            "boost2", T=T, C=C,
+            promo_indicators=indicators, promo_names=["TestPromo"],
+        )
+        idata = pm.sample_prior_predictive(draws=50, random_seed=21)
+    vals = idata.prior["boost2"].values
+    assert (vals >= 0).all()
