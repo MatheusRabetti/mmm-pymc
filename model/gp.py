@@ -2,13 +2,18 @@
 GP components for time-varying MMM parameters.
 
 Provides two GP flavors:
-- mean_zero_grw(): plain GRW (used for baseline and indirect effects)
-- mean_zero_locally_periodic_gp(): GRW + Fourier seasonal (for channel betas)
+- mean_zero_grw(): plain random-walk drift (used for baseline and indirect effects)
+- mean_zero_locally_periodic_gp(): GRW drift + Fourier seasonal (for channel betas)
 
 The locally-periodic GP matches the Recast spec:
   "Today is like yesterday"       → GRW drift
   "Today is like one year ago"    → Fourier seasonal features (period=365 days)
   "More like 1yr ago than 2yr"    → decaying via learned amplitude sigma_seasonal
+
+Both walks use a NON-CENTERED parameterization (cumulative sum of standard
+normals scaled by a learned sigma) to avoid Neal's funnel, and the innovation
+scale is normalized by sqrt(T) so `sigma_prior` is the *total* drift budget over
+the whole series (logit space), not a per-step rate that compounds with T.
 """
 
 from __future__ import annotations
@@ -18,40 +23,44 @@ import pytensor.tensor as pt
 
 
 def mean_zero_grw(name: str, T: int, sigma_prior: float = 0.3) -> pt.TensorVariable:
-    """Plain mean-zero GRW. Used for baseline and indirect effects."""
+    """
+    Mean-zero random-walk drift, non-centered.
+
+    total drift SD over the series ≈ sigma (HalfNormal(sigma_prior)).
+    """
     sigma = pm.HalfNormal(f"{name}_sigma", sigma=sigma_prior)
-    raw   = pm.GaussianRandomWalk(f"{name}_raw", sigma=sigma, shape=T,
-                                   init_dist=pm.Normal.dist(0, 1))
-    return pm.Deterministic(name, raw - raw.mean())
+    innov = pm.Normal(f"{name}_innov", mu=0.0, sigma=1.0, shape=T)
+    walk = pt.cumsum(innov) * (sigma / np.sqrt(T))   # non-centered; cumulative SD ≈ sigma
+    return pm.Deterministic(name, walk - walk.mean())
 
 
 def mean_zero_locally_periodic_gp(
     name: str,
     T: int,
     doy: np.ndarray,
-    sigma_drift: float = 0.05,
+    sigma_drift: float = 0.3,
     sigma_seasonal: float = 1.0,
     n_harmonics: int = 2,
 ) -> pt.TensorVariable:
     """
-    Locally-periodic GP: GRW drift + Fourier seasonal, mean-zero projected.
+    Locally-periodic GP: non-centered GRW drift + Fourier seasonal, mean-zero.
 
     Captures:
-      "Today is like yesterday"    → GRW drift component
+      "Today is like yesterday"    → GRW drift component (total SD ≈ sigma_drift)
       "Today is like one year ago" → Fourier seasonal (period=365 days)
 
     Args:
         name: variable prefix
         T: number of time steps
         doy: (T,) array of day-of-year values (0–364)
-        sigma_drift: prior scale for GRW innovation std
+        sigma_drift: prior scale for TOTAL drift over the series (logit space)
         sigma_seasonal: prior scale for Fourier amplitude std
         n_harmonics: number of sin/cos pairs (2 = annual + semi-annual)
     """
-    # ── Local drift (GRW) ─────────────────────────────────────────────
+    # ── Local drift (non-centered GRW) ────────────────────────────────
     sigma_d = pm.HalfNormal(f"{name}_sigma_drift", sigma=sigma_drift)
-    grw_raw = pm.GaussianRandomWalk(f"{name}_grw_raw", sigma=sigma_d, shape=T,
-                                     init_dist=pm.Normal.dist(0, 1))
+    innov   = pm.Normal(f"{name}_innov", mu=0.0, sigma=1.0, shape=T)
+    grw     = pt.cumsum(innov) * (sigma_d / np.sqrt(T))   # cumulative SD ≈ sigma_d
 
     # ── Annual Fourier seasonal ────────────────────────────────────────
     t_rel = doy.astype(float) / 365.0
@@ -67,7 +76,7 @@ def mean_zero_locally_periodic_gp(
     seasonal = pt.dot(pt.as_tensor_variable(fourier_matrix), seasonal_betas)  # (T,)
 
     # ── Combine and project to mean-zero ──────────────────────────────
-    combined = grw_raw + seasonal
+    combined = grw + seasonal
     return pm.Deterministic(name, combined - combined.mean())
 
 
@@ -95,10 +104,10 @@ def dynamic_parameter(
         T: time steps
         lb: lower bound (in log-space when log_scale=True)
         ub: upper bound (in log-space when log_scale=True)
-        sigma_prior: GP drift scale
+        sigma_prior: total drift budget for the GP (logit space)
         global_mean: optional pre-sampled global level
         doy: (T,) day-of-year — required when use_locally_periodic=True
-        use_locally_periodic: if True, use GRW + Fourier seasonal GP
+        use_locally_periodic: if True, use GRW drift + Fourier seasonal GP
         log_scale: if True, apply exp() wrapper (lb/ub interpreted as log-space)
     """
     if global_mean is None:
