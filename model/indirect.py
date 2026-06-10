@@ -29,6 +29,7 @@ def build_indirect_effects(
     peak_days_cap: list[int],
     half_lives_cap: list[float],
     sigma_prior: float = 0.3,
+    effect_scale: list[float] | None = None,
 ) -> pt.TensorVariable:
     """
     Build indirect (capture channel) effects with correct adstock ordering.
@@ -43,9 +44,13 @@ def build_indirect_effects(
         peak_days_gen/half_lives_gen: adstock params for gen channels
         peak_days_cap/half_lives_cap: adstock params for capture channels
         sigma_prior: GP drift scale
+        effect_scale: optional list of N_CAP fixed scale factors mapping
+                      β·hill into KPI units. Defaults to 1.0 per channel.
     """
     T, N_GEN = raw_gen_spend.shape
     N_CAP = raw_cap_spend.shape[1]
+    if effect_scale is None:
+        effect_scale = [1.0] * N_CAP
 
     W_gen = [make_adstock_toeplitz(T, negbin_adstock_weights(peak_days_gen[g], half_lives_gen[g]))
              for g in range(N_GEN)]
@@ -67,7 +72,7 @@ def build_indirect_effects(
             name=f"{name}_cap{l}_beta", T=T, lb=roi_lb, ub=roi_ub, sigma_prior=sigma_prior
         )
         effective_spend = pt.as_tensor_variable(raw_cap_spend[:, l]) + induced[l]
-        raw_effect_l = beta_l * hill(effective_spend, k_l)
+        raw_effect_l = effect_scale[l] * beta_l * hill(effective_spend, k_l)
         adstocked_l = pm.Deterministic(
             f"{name}_cap{l}_effect",
             pt.dot(pt.as_tensor_variable(W_cap[l]), raw_effect_l)

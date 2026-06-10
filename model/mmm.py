@@ -19,7 +19,7 @@ from model.baseline import build_baseline
 from model.direct import build_direct_effects
 from model.indirect import build_indirect_effects
 from model.promotions import build_promotion_effect
-from model.priors import CHANNEL_PRIORS, ADSTOCK_PARAMS, INDIRECT_STRUCTURE, MODEL_CONFIG, CPA_PRIORS
+from model.priors import CHANNEL_PRIORS, ADSTOCK_PARAMS, INDIRECT_STRUCTURE, MODEL_CONFIG, CPA_PRIORS, EFFECT_SCALE
 
 
 
@@ -52,6 +52,10 @@ def build_mmm(data: MMMData) -> tuple[pm.Model, dict]:
     gen_half_lives = [ADSTOCK_PARAMS[ch]["half_life"] for ch in GEN_CHANNELS]
     cap_peak_days  = [ADSTOCK_PARAMS[ch]["peak_day"]  for ch in CAP_CHANNELS]
     cap_half_lives = [ADSTOCK_PARAMS[ch]["half_life"] for ch in CAP_CHANNELS]
+
+    # Fixed per-channel effect scales (map β·hill into KPI magnitude)
+    gen_scale = [EFFECT_SCALE[ch] for ch in GEN_CHANNELS]
+    cap_scale = [EFFECT_SCALE[ch] for ch in CAP_CHANNELS]
 
     mean_ac = data.account_creations.values[burn_in:].mean()
     lb_org = MODEL_CONFIG["organic_share_lb"] * mean_ac
@@ -95,6 +99,7 @@ def build_mmm(data: MMMData) -> tuple[pm.Model, dict]:
             half_lives=gen_half_lives,
             channel_names=GEN_CHANNELS,
             doy=doy_fit,
+            effect_scale=gen_scale,
         )
 
         # ── CPA soft priors ───────────────────────────────────────────
@@ -126,6 +131,7 @@ def build_mmm(data: MMMData) -> tuple[pm.Model, dict]:
             half_lives_gen=gen_half_lives,
             peak_days_cap=cap_peak_days,
             half_lives_cap=cap_half_lives,
+            effect_scale=cap_scale,
         )
 
         promo_effect = build_promotion_effect("promo", promo_indicators, promo_names)

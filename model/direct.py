@@ -31,12 +31,13 @@ def build_direct_effects(
     dynamic_saturation: bool = False,
     log_scale: bool = False,
     doy: np.ndarray | None = None,
+    effect_scale: list[float] | None = None,
 ) -> pt.TensorVariable:
     """
     Build direct channel effects with correct adstock ordering.
 
     Pipeline per channel c:
-      raw_effect_c_t = β_c_t · hill(spend_c_t, k_c)
+      raw_effect_c_t = scale_c · β_c_t · hill(spend_c_t, k_c)
       adstocked_effect_c = W_c @ raw_effect_c   (Toeplitz matrix multiply)
 
     Args:
@@ -52,11 +53,17 @@ def build_direct_effects(
         dynamic_saturation: if True, k_c is time-varying
         log_scale: if True, apply exp() to beta (lb/ub in log space)
         doy: (T,) day-of-year — enables locally-periodic GP when provided
+        effect_scale: optional list of C fixed scale factors mapping β·hill
+                      into KPI units. Defaults to 1.0 per channel (β is the
+                      full per-channel contribution). Keeps β interpretable
+                      as ROI when set to the channel's magnitude.
     """
     T, C = raw_spend.shape
 
     if channel_names is None:
         channel_names = [f"ch{c}" for c in range(C)]
+    if effect_scale is None:
+        effect_scale = [1.0] * C
 
     effects = []
     for c, ch in enumerate(channel_names):
@@ -86,7 +93,7 @@ def build_direct_effects(
         )
 
         spend_c = pt.as_tensor_variable(raw_spend[:, c])
-        raw_effect_c = beta_c * hill(spend_c, k_c)  # (T,)
+        raw_effect_c = effect_scale[c] * beta_c * hill(spend_c, k_c)  # (T,)
 
         adstocked_c = pm.Deterministic(
             f"{name}_{ch_name}_effect",

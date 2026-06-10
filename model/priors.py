@@ -79,6 +79,25 @@ CPA_PRIORS: dict[str, dict] = {
     "Marketplace":      {"cpa_lb":  10.0,  "cpa_ub": 100.0},
 }
 
+# Per-channel effect scale (account creations per saturated-spend unit).
+# Fixed domain hyperparameters that map the unitless Hill output (∈[0,1]) and the
+# ROI multiplier β (≈roi_lb..roi_ub) into KPI magnitude:
+#     effect_c,t = EFFECT_SCALE[c] · β_c,t · hill(spend_c,t, k_c)
+# Holding the scale fixed keeps β interpretable as ROI (so experiment-lift
+# calibration and CPA priors stay valid) while letting channels reach the
+# observed account-creation magnitude (mean ≈ 8.6k/day nationally).
+EFFECT_SCALE: dict[str, float] = {
+    "TV":               600.0,
+    "YouTube":          350.0,
+    "Meta Prospecting": 450.0,
+    "TikTok":           280.0,
+    "Display":          160.0,
+    "Podcast":          220.0,
+    "Brand Search":     700.0,
+    "Affiliate":        380.0,
+    "Marketplace":      300.0,
+}
+
 ADSTOCK_PARAMS: dict[str, dict] = {
     "TV":               {"peak_day": 7,  "half_life": 14},
     "YouTube":          {"peak_day": 4,  "half_life": 8},
