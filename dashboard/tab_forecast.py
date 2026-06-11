@@ -21,11 +21,16 @@ def prepare_scenario_forecast(
     S = posterior.channel_beta.shape[0]
     N_CH = len(ALL_CHANNELS)
 
-    k_mean = posterior.channel_k.mean(axis=0)
-    beta_mean = posterior.channel_beta.mean(axis=(0, 2))
-    effect_mean = posterior.channel_effect.mean(axis=(0, 2))
-    denom = np.maximum(beta_mean - effect_mean, 1e-3)
-    approx_spend = np.maximum(k_mean * effect_mean / denom, 1000)
+    # Representative current daily spend per channel.
+    # Prefer the stored historical mean; fall back to inverting the saturation.
+    if getattr(posterior, "channel_spend_mean", None) is not None:
+        approx_spend = np.asarray(posterior.channel_spend_mean, dtype=float)
+    else:
+        k_mean = posterior.channel_k.mean(axis=0)
+        beta_mean = posterior.channel_beta.mean(axis=(0, 2))
+        effect_mean = posterior.channel_effect.mean(axis=(0, 2))
+        denom = np.maximum(beta_mean - effect_mean, 1e-3)
+        approx_spend = np.maximum(k_mean * effect_mean / denom, 1000)
 
     future_spend = np.tile(approx_spend, (horizon, 1)).astype(float)
     if per_channel_mult:
@@ -33,13 +38,21 @@ def prepare_scenario_forecast(
             c = ALL_CHANNELS.index(ch)
             future_spend[:, c] *= mult
 
+    # Scale beta into KPI units so the forecaster's beta·hill becomes scale·beta·hill
+    scale = (np.asarray(posterior.channel_scale, dtype=float)
+             if getattr(posterior, "channel_scale", None) is not None
+             else np.ones(N_CH))
+
     T_fit = posterior.channel_beta.shape[2]
     beta_h = posterior.channel_beta[:, :, :min(horizon, T_fit)]
     if beta_h.shape[2] < horizon:
         pad = np.broadcast_to(posterior.channel_beta[:, :, -1:], (S, N_CH, horizon - beta_h.shape[2]))
         beta_h = np.concatenate([beta_h, pad], axis=2)
+    beta_h = beta_h * scale[None, :, None]   # KPI-unit effective beta
 
-    bl_h = np.broadcast_to(posterior.baseline[:, :1], (S, horizon)).copy()
+    # Future baseline: hold the recent-mean organic level flat over the horizon
+    bl_level = posterior.baseline[:, -30:].mean(axis=1, keepdims=True)  # (S, 1)
+    bl_h = np.broadcast_to(bl_level, (S, horizon)).copy()
 
     forecaster = ScenarioForecaster(
         posterior_beta=beta_h,
@@ -77,9 +90,14 @@ def render_forecasting(data: MMMData, posterior: MockPosterior) -> None:
     with col2:
         st.subheader("Budget Optimizer")
         budget = st.number_input("Total daily budget ($)", value=500_000, step=10_000, key="fc_budget")
-        k_m = posterior.channel_k.mean(axis=0).tolist()
-        b_m = posterior.channel_beta.mean(axis=(0, 2)).tolist()
-        alloc = optimize_budget(float(budget), ALL_CHANNELS, k_m, b_m)
+        k_m = posterior.channel_k.mean(axis=0)
+        b_m = posterior.channel_beta.mean(axis=(0, 2))
+        scale = (np.asarray(posterior.channel_scale, dtype=float)
+                 if getattr(posterior, "channel_scale", None) is not None
+                 else np.ones(len(ALL_CHANNELS)))
+        # Effective return per saturated $ in KPI units = scale · beta
+        eff_roi = (scale * b_m).tolist()
+        alloc = optimize_budget(float(budget), ALL_CHANNELS, k_m.tolist(), eff_roi)
         alloc_df = pd.DataFrame([
             {"Channel": ch, "Optimal Spend ($)": round(v, 0), "Share %": round(v / budget * 100, 1)}
             for ch, v in alloc.items()

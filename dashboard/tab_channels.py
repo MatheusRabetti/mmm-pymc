@@ -14,14 +14,23 @@ from model.transforms import negbin_adstock_weights
 from optimization.marginal_roi import compute_marginal_roi
 
 
+def _scale_for(posterior: MockPosterior, c: int) -> float:
+    """Per-channel effect scale (1.0 if absent, e.g. legacy posterior)."""
+    if getattr(posterior, "channel_scale", None) is None:
+        return 1.0
+    return float(posterior.channel_scale[c])
+
+
 def prepare_saturation_curve(posterior: MockPosterior, channel: str) -> pd.DataFrame:
     c = ALL_CHANNELS.index(channel)
+    scale = _scale_for(posterior, c)
     k_samples = posterior.channel_k[:, c]
     k_mean = float(k_samples.mean())
     beta_mean = float(posterior.channel_beta[:, c, :].mean())
     spend_range = np.linspace(0, k_mean * 4, 200)
-    effect_mean = beta_mean * spend_range / (spend_range + k_mean)
-    effects_samples = np.array([beta_mean * spend_range / (spend_range + k) for k in k_samples])
+    # effect = scale · beta · hill(spend, k)  → account creations
+    effect_mean = scale * beta_mean * spend_range / (spend_range + k_mean)
+    effects_samples = np.array([scale * beta_mean * spend_range / (spend_range + k) for k in k_samples])
     return pd.DataFrame({
         "spend": spend_range,
         "effect_mean": effect_mean,
@@ -62,12 +71,14 @@ def render_channel_analysis(data: MMMData, posterior: MockPosterior) -> None:
     with col2:
         st.subheader("Marginal ROI")
         c_idx = ALL_CHANNELS.index(channel)
+        scale = _scale_for(posterior, c_idx)
         k_mean = float(posterior.channel_k[:, c_idx].mean())
         beta_mean = float(posterior.channel_beta[:, c_idx, :].mean())
         spends = np.linspace(1, k_mean * 4, 200)
-        mroi = compute_marginal_roi(spends, k=k_mean, roi_mean=beta_mean)
+        # Marginal account creations per incremental $ = scale · d(beta·hill)/d(spend)
+        mroi = scale * compute_marginal_roi(spends, k=k_mean, roi_mean=beta_mean)
         fig2 = px.line(pd.DataFrame({"spend": spends, "mroi": mroi}),
-                       x="spend", y="mroi", title=f"Marginal ROI — {channel}")
+                       x="spend", y="mroi", title=f"Marginal account creations per $ — {channel}")
         fig2.update_layout(height=280)
         st.plotly_chart(fig2, use_container_width=True)
 

@@ -23,6 +23,9 @@ class MockPosterior:
     funded_obs: np.ndarray             # (T_fit,) actual funded accounts
     mu_funded: np.ndarray              # (S, T_fit) predicted funded accounts
     funding_rate_df: pd.DataFrame      # channel × product funding rates (truth)
+    # Effect scaling: effect = channel_scale · beta · hill(spend, k)
+    channel_scale: np.ndarray = None   # (9,) fixed per-channel EFFECT_SCALE
+    channel_spend_mean: np.ndarray = None  # (9,) mean daily spend per channel ($)
 
 
 def load_data() -> MMMData:
@@ -106,6 +109,10 @@ def inference_to_posterior(idata, data: MMMData, burn_in: int = 60) -> MockPoste
         mu_funded[s] = np.maximum(mean_fr * conv, 0)
     mu_funded = np.minimum(mu_funded, obs[None, :])
 
+    from model.priors import EFFECT_SCALE
+    channel_scale = np.array([EFFECT_SCALE[ch] for ch in ALL_CHANNELS])
+    channel_spend_mean = data.spend.values[burn_in:burn_in + T_fit].mean(axis=0)
+
     return MockPosterior(
         channel_names=ALL_CHANNELS,
         baseline=baseline,
@@ -118,6 +125,8 @@ def inference_to_posterior(idata, data: MMMData, burn_in: int = 60) -> MockPoste
         funded_obs=funded_obs,
         mu_funded=mu_funded,
         funding_rate_df=funding_rate_df,
+        channel_scale=channel_scale,
+        channel_spend_mean=channel_spend_mean,
     )
 
 
@@ -192,13 +201,22 @@ def make_mock_posterior(
     actual_T = min(ads_all.shape[0], T_fit)
     ads_all = ads_all[:actual_T]
 
+    from model.priors import EFFECT_SCALE
+    channel_scale = np.array([EFFECT_SCALE[ch] for ch in ALL_CHANNELS])
+    channel_spend_mean = data.spend.values[burn_in:burn_in + T_fit].mean(axis=0)
+
     channel_effect = np.zeros((n_samples, N_CH, T_fit))
     for s in range(n_samples):
         for c in range(N_CH):
             k_c = channel_k[s, c]
             sat = ads_all[:actual_T, c] / (ads_all[:actual_T, c] + k_c)
-            channel_effect[s, c, :actual_T] = channel_beta[s, c, :actual_T] * sat
+            # effect = scale · beta · hill(spend, k)  (KPI units)
+            channel_effect[s, c, :actual_T] = channel_scale[c] * channel_beta[s, c, :actual_T] * sat
 
+    # Rescale baseline so mock mu is in the realistic KPI range (channels now
+    # contribute KPI-magnitude effects; lift the organic floor to match).
+    baseline = baseline * (data.account_creations.values[burn_in:burn_in + T_fit].mean()
+                           / max(baseline.mean(), 1e-6)) * 0.4
     mu = baseline + channel_effect.sum(axis=1)
     mu = np.maximum(mu, 0)
 
@@ -255,4 +273,6 @@ def make_mock_posterior(
         funded_obs=funded_obs,
         mu_funded=mu_funded,
         funding_rate_df=funding_rate_df,
+        channel_scale=channel_scale,
+        channel_spend_mean=channel_spend_mean,
     )
