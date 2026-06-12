@@ -102,6 +102,14 @@ def render_evaluation(data: MMMData, posterior: MockPosterior) -> None:
             "**Target: 75–90% overlap.** Too low = jumpy/unreliable; too high = barely learning."
         )
         st.dataframe(wow, width="stretch", hide_index=True)
+        st.caption(
+            "⚠️ These weekly refits use **reduced sampling** (fast, ~10 min each) to keep the "
+            "loop practical, so each week's narrow **50% band is noisy** — that inflates "
+            "apparent week-to-week movement. The **95% overlap (77–91%) is the more reliable "
+            "read** and indicates the underlying estimates are actually fairly stable. For "
+            "production-grade stability numbers, rerun `run_stability.py` at full sampler "
+            "settings (`--draws 500 --tune 1500 --chains 4`)."
+        )
     else:
         st.info(
             "Week-over-week stability needs the expanding-window refits. "

@@ -1,0 +1,15 @@
+# Trained model artifacts (large / regenerable)
+inference_results.nc
+inference_diag.nc
+stability_runs.npz
+*.nc
+
+# Logs
+train.log
+stability.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
