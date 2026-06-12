@@ -153,7 +153,7 @@ def render_forecasting(data: MMMData, posterior: MockPosterior) -> None:
                                   line=dict(color="gray", width=1.5, dash="dot")))
         fig.update_layout(xaxis_title="Days ahead", yaxis_title="Account Creations / day",
                           height=320, legend=dict(orientation="h", y=-0.25))
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     with col2:
         planned_total = float(planned_spend.sum())
@@ -168,7 +168,7 @@ def render_forecasting(data: MMMData, posterior: MockPosterior) -> None:
         st.caption("Dotted gray line = forecast if spend stays as-is. The gap is the "
                    "**incremental** impact of your plan.")
 
-    st.dataframe(plan_df, use_container_width=True, hide_index=True)
+    st.dataframe(plan_df, width="stretch", hide_index=True)
 
     with st.expander("How the optimizer decides"):
         st.markdown(

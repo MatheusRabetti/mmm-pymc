@@ -142,7 +142,7 @@ def render_multistage(data: MMMData, posterior: MockPosterior) -> None:
         ))
         fig.update_layout(xaxis_title="Date", yaxis_title="Daily Count",
                           height=360, legend=dict(orientation="h", y=-0.2))
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     with col_right:
         st.subheader("Funnel Breakdown")
@@ -154,7 +154,7 @@ def render_multistage(data: MMMData, posterior: MockPosterior) -> None:
             marker=dict(color=["#636EFA", "#00CC96"]),
         ))
         fig2.update_layout(height=300, margin=dict(t=20, b=20))
-        st.plotly_chart(fig2, use_container_width=True)
+        st.plotly_chart(fig2, width="stretch")
 
         st.caption(f"Period: {dates[0].date()} → {dates[-1].date()}")
 
@@ -175,7 +175,7 @@ def render_multistage(data: MMMData, posterior: MockPosterior) -> None:
             fig3.update_traces(textposition="outside")
             fig3.update_layout(height=380, coloraxis_showscale=False,
                                xaxis_tickformat=".0%")
-            st.plotly_chart(fig3, use_container_width=True)
+            st.plotly_chart(fig3, width="stretch")
         else:
             st.info("Funding rate data not available.")
 
@@ -192,7 +192,7 @@ def render_multistage(data: MMMData, posterior: MockPosterior) -> None:
             )
             fig4.update_traces(textposition="outside")
             fig4.update_layout(height=380, coloraxis_showscale=False)
-            st.plotly_chart(fig4, use_container_width=True)
+            st.plotly_chart(fig4, width="stretch")
         else:
             st.info("Days-to-fund data not available.")
 
@@ -224,7 +224,7 @@ def render_multistage(data: MMMData, posterior: MockPosterior) -> None:
             yaxis_title="% of signups funded (cumulative)",
             height=380, legend=dict(orientation="h", y=-0.25),
         )
-        st.plotly_chart(fig_s, use_container_width=True)
+        st.plotly_chart(fig_s, width="stretch")
         st.caption("Example read: a curve that plateaus at 55% means ~55% of that channel's "
                    "signups ever fund; where it reaches half its plateau is its median time-to-fund.")
 
@@ -249,4 +249,4 @@ def render_multistage(data: MMMData, posterior: MockPosterior) -> None:
             zmin=0.2, zmax=0.8,
         )
         fig5.update_layout(height=400)
-        st.plotly_chart(fig5, use_container_width=True)
+        st.plotly_chart(fig5, width="stretch")

@@ -105,7 +105,7 @@ def render_current_state(data: MMMData, posterior: MockPosterior) -> None:
         st.caption("**Saturation** = how far up the diminishing-returns curve a channel is "
                    "(high = little headroom). **Marginal signups per $1k** = account creations "
                    "the *next* $1,000 would add — the number to chase when allocating budget.")
-        st.dataframe(ins["table"], use_container_width=True, hide_index=True)
+        st.dataframe(ins["table"], width="stretch", hide_index=True)
 
     st.divider()
     col1, col2 = st.columns(2)
@@ -119,12 +119,12 @@ def render_current_state(data: MMMData, posterior: MockPosterior) -> None:
                      text="share_pct", title=f"Last {n_days} days — posterior mean")
         fig.update_traces(texttemplate="%{text}%", textposition="outside")
         fig.update_layout(showlegend=False, xaxis_tickangle=-30)
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
     with col2:
         st.subheader("ROI Table (50% Credible Interval)")
         st.caption("Account creations per saturated $ of spend. The CI band shows our "
                    "confidence — a wide band means we're less sure about that channel.")
-        st.dataframe(prepare_roi_table(posterior), use_container_width=True, hide_index=True)
+        st.dataframe(prepare_roi_table(posterior), width="stretch", hide_index=True)
 
     st.subheader("Predicted vs Actual Account Creations")
     st.caption("Model fit check: blue = model's prediction (with 50% band), black = what "
@@ -145,4 +145,4 @@ def render_current_state(data: MMMData, posterior: MockPosterior) -> None:
         line=dict(color="rgba(255,255,255,0)"), name="50% CI"
     ))
     fig2.update_layout(xaxis_title="Date", yaxis_title="Account Creations", height=350)
-    st.plotly_chart(fig2, use_container_width=True)
+    st.plotly_chart(fig2, width="stretch")

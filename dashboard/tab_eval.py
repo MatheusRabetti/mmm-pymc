@@ -101,7 +101,7 @@ def render_evaluation(data: MMMData, posterior: MockPosterior) -> None:
             "previous week's — we want the model to update, not lurch. "
             "**Target: 75–90% overlap.** Too low = jumpy/unreliable; too high = barely learning."
         )
-        st.dataframe(wow, use_container_width=True, hide_index=True)
+        st.dataframe(wow, width="stretch", hide_index=True)
     else:
         st.info(
             "Week-over-week stability needs the expanding-window refits. "
@@ -122,7 +122,7 @@ def render_evaluation(data: MMMData, posterior: MockPosterior) -> None:
             {"Channel": ch, "50% Overlap": f"{v['overlap_50']*100:.0f}%",
              "95% Overlap": f"{v['overlap_95']*100:.0f}%"}
             for ch, v in stab.items()
-        ]), use_container_width=True, hide_index=True)
+        ]), width="stretch", hide_index=True)
 
     st.divider()
     st.subheader("Holdout: Predicted vs Actual")
@@ -145,4 +145,4 @@ def render_evaluation(data: MMMData, posterior: MockPosterior) -> None:
         line=dict(color="rgba(0,0,0,0)"), name="95% CI"
     ))
     fig.update_layout(xaxis_title="Date", yaxis_title="Account Creations", height=350)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")

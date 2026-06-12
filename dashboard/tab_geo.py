@@ -122,7 +122,7 @@ def render_geo_analysis(data: MMMData, posterior: MockPosterior) -> None:
             labels={"ac_smooth": f"{smoothing}-day avg AC", "date": "Date", "geo": "Geography"},
         )
     fig.update_layout(height=360, legend=dict(orientation="h", y=-0.2))
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     st.divider()
 
@@ -136,7 +136,7 @@ def render_geo_analysis(data: MMMData, posterior: MockPosterior) -> None:
                       color="geo", color_discrete_map=_GEO_COLORS,
                       title="Spend share by geography")
         fig2.update_layout(height=320)
-        st.plotly_chart(fig2, use_container_width=True)
+        st.plotly_chart(fig2, width="stretch")
 
     with col_right:
         st.subheader("Account Creation Share by Geography")
@@ -146,7 +146,7 @@ def render_geo_analysis(data: MMMData, posterior: MockPosterior) -> None:
                       color="geo", color_discrete_map=_GEO_COLORS,
                       title="Account creation share by geography")
         fig3.update_layout(height=320)
-        st.plotly_chart(fig3, use_container_width=True)
+        st.plotly_chart(fig3, width="stretch")
 
     st.divider()
 
@@ -172,14 +172,14 @@ def render_geo_analysis(data: MMMData, posterior: MockPosterior) -> None:
         title="Product mix by geography (full period)",
     )
     fig4.update_layout(height=360, legend=dict(orientation="h", y=-0.2))
-    st.plotly_chart(fig4, use_container_width=True)
+    st.plotly_chart(fig4, width="stretch")
 
     st.divider()
 
     # ── Summary table ──────────────────────────────────────────────────
     st.subheader("Geography Summary Table")
     metrics_df = prepare_metrics_table(hier.ac_gp, hier.spend_gp)
-    st.dataframe(metrics_df, use_container_width=True, hide_index=True)
+    st.dataframe(metrics_df, width="stretch", hide_index=True)
 
     # ── Geo × channel spend heatmap ────────────────────────────────────
     st.subheader("Spend Heatmap — Geography × Channel")
@@ -197,4 +197,4 @@ def render_geo_analysis(data: MMMData, posterior: MockPosterior) -> None:
         title="Total spend by geography and channel ($)",
     )
     fig5.update_layout(height=350)
-    st.plotly_chart(fig5, use_container_width=True)
+    st.plotly_chart(fig5, width="stretch")

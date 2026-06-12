@@ -37,7 +37,7 @@ def render_indirect_effects(data: MMMData, posterior: MockPosterior) -> None:
                      x="alpha", y="link", orientation="h", color="generation_channel",
                      title="Gen → Cap influence (α)")
         fig.update_layout(height=380, showlegend=False)
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     with col2:
         st.subheader("Capture Channel Decomposition")
@@ -53,10 +53,10 @@ def render_indirect_effects(data: MMMData, posterior: MockPosterior) -> None:
         fig2 = px.bar(cap_df, x="cap", y="pct", color="component", barmode="stack",
                       title="Capture channel spend decomposition (%)")
         fig2.update_layout(height=380)
-        st.plotly_chart(fig2, use_container_width=True)
+        st.plotly_chart(fig2, width="stretch")
 
     st.dataframe(indirect_df[["generation_channel", "capture_channel", "alpha"]],
-                 use_container_width=True, hide_index=True)
+                 width="stretch", hide_index=True)
 
     st.divider()
     st.subheader("Capture Channel Dollar Decomposition")
@@ -69,7 +69,7 @@ def render_indirect_effects(data: MMMData, posterior: MockPosterior) -> None:
         labels={"daily_spend_usd": "Daily Spend ($)", "component": ""},
     )
     fig_wf.update_layout(showlegend=False, height=320)
-    st.plotly_chart(fig_wf, use_container_width=True)
+    st.plotly_chart(fig_wf, width="stretch")
 
 
 def prepare_dollar_waterfall(

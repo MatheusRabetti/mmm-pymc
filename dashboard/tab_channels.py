@@ -66,7 +66,7 @@ def render_channel_analysis(data: MMMData, posterior: MockPosterior) -> None:
             line=dict(color="rgba(0,0,0,0)"), name="50% CI"
         ))
         fig.update_layout(xaxis_title="Daily Spend ($)", yaxis_title="Creations", height=280)
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
         st.subheader("Carryover (Adstock)")
         st.caption("Ad impact isn't instant: this shows what share of a day's effect lands on "
@@ -76,7 +76,7 @@ def render_channel_analysis(data: MMMData, posterior: MockPosterior) -> None:
         fig3 = px.bar(pd.DataFrame({"lag": np.arange(len(w)), "weight": w}),
                       x="lag", y="weight", title=f"Adstock decay — {channel}")
         fig3.update_layout(height=240)
-        st.plotly_chart(fig3, use_container_width=True)
+        st.plotly_chart(fig3, width="stretch")
 
     with col2:
         st.subheader("Marginal ROI")
@@ -92,7 +92,7 @@ def render_channel_analysis(data: MMMData, posterior: MockPosterior) -> None:
         fig2 = px.line(pd.DataFrame({"spend": spends, "mroi": mroi}),
                        x="spend", y="mroi", title=f"Marginal account creations per $ — {channel}")
         fig2.update_layout(height=280)
-        st.plotly_chart(fig2, use_container_width=True)
+        st.plotly_chart(fig2, width="stretch")
 
         st.subheader("Time-Varying ROI (β)")
         st.caption("How the channel's effectiveness has drifted over time — e.g. seasonal "
@@ -108,4 +108,4 @@ def render_channel_analysis(data: MMMData, posterior: MockPosterior) -> None:
             line=dict(color="rgba(0,0,0,0)"), name="50% CI"
         ))
         fig4.update_layout(xaxis_title="Date", yaxis_title="β", height=240)
-        st.plotly_chart(fig4, use_container_width=True)
+        st.plotly_chart(fig4, width="stretch")
