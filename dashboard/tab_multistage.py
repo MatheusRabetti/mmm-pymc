@@ -160,44 +160,6 @@ def render_multistage(data: MMMData, posterior: MockPosterior) -> None:
 
     st.divider()
 
-    # ── Funding rates by channel and product ──────────────────────────
-    col_a, col_b = st.columns(2)
-
-    with col_a:
-        st.subheader("Funding Rate by Channel")
-        if not fr_df.empty:
-            fig3 = px.bar(
-                fr_df, x="funding_rate", y="channel", orientation="h",
-                color="funding_rate", color_continuous_scale="Teal",
-                text=fr_df["funding_rate"].map(lambda x: f"{x*100:.1f}%"),
-                title="Mean funding rate (avg across products)",
-            )
-            fig3.update_traces(textposition="outside")
-            fig3.update_layout(height=380, coloraxis_showscale=False,
-                               xaxis_tickformat=".0%")
-            st.plotly_chart(fig3, width="stretch")
-        else:
-            st.info("Funding rate data not available.")
-
-    with col_b:
-        st.subheader("Median Days to Fund by Channel")
-        if not fr_df.empty:
-            fig4 = px.bar(
-                fr_df.sort_values("median_days_to_fund"),
-                x="median_days_to_fund", y="channel", orientation="h",
-                color="median_days_to_fund", color_continuous_scale="Oranges_r",
-                text=fr_df.sort_values("median_days_to_fund")["median_days_to_fund"]
-                         .map(lambda x: f"{x:.0f}d"),
-                title="Median days from signup to funded",
-            )
-            fig4.update_traces(textposition="outside")
-            fig4.update_layout(height=380, coloraxis_showscale=False)
-            st.plotly_chart(fig4, width="stretch")
-        else:
-            st.info("Days-to-fund data not available.")
-
-    st.divider()
-
     # ── Survival / time-to-fund curves ─────────────────────────────────
     st.subheader("Funding Survival Curves — How Fast Do Signups Convert?")
     st.markdown(
