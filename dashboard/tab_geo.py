@@ -74,8 +74,12 @@ def prepare_metrics_table(ac_gp: np.ndarray, spend_gp: np.ndarray) -> pd.DataFra
 
 
 def render_geo_analysis(data: MMMData, posterior: MockPosterior) -> None:
-    st.header("Geographic Results")
-    st.caption("Breakdowns from the hierarchical geo × product dataset.")
+    st.header("🗺️ Geographic Results")
+    st.markdown(
+        "Where our signups and spend come from, and how the product mix differs by state. "
+        "Use it to spot regions that are over- or under-invested relative to the demand "
+        "they generate."
+    )
 
     hier = _load_hier()
     T_fit = hier.ac_gp.shape[0]

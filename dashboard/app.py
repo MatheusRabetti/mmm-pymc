@@ -29,26 +29,55 @@ def main():
         st.success("✅ Showing results from the **trained** model posterior (`inference_results.nc`).")
         posterior = inference_to_posterior(idata, data)
 
+    with st.expander("ℹ️  New here? How to read this dashboard", expanded=False):
+        st.markdown(
+            """
+            **What this is.** A Marketing Mix Model (MMM) estimates how much of our
+            **account creations** each marketing channel actually *caused* — separating
+            paid impact from organic ("baseline") demand. It's built to answer:
+            *what are we getting for our spend, and where should the next dollar go?*
+
+            **Two-stage funnel.** Marketing drives **Account Creations** (Stage 1),
+            which later convert into **Funded Accounts** (Stage 2) — see the Multi-Stage tab.
+
+            **Everything has a range, not a single number.** The model is Bayesian, so each
+            estimate comes with a **credible interval** (e.g. "50% CI" = we believe there's a
+            50% chance the true value is in this band). Wider bands = more uncertainty.
+
+            **Glossary**
+            - **Baseline / organic** — demand we'd get with zero marketing.
+            - **ROI** — incremental account creations per saturated $ of spend (higher = more efficient).
+            - **Saturation** — diminishing returns: each extra $ does less than the last.
+            - **Marginal ROI** — the value of the *next* dollar at the current spend level.
+            - **Adstock / carryover** — ad effects build and decay over several days, not instantly.
+            - **Incremental** — the lift that would not have happened without the spend.
+
+            **Tabs, left to right:** Current State (where we are) → Channel Analysis →
+            Indirect Effects → Multi-Stage funnel → Geography → Forecasting (what-if planning)
+            → Evaluation (how much to trust the model).
+            """
+        )
+
     tabs = st.tabs([
         "📊 Current State", "📈 Channel Analysis", "🔗 Indirect Effects",
-        "🔮 Forecasting", "🎯 Evaluation", "🏦 Multi-Stage", "🗺️ Geography",
+        "🏦 Multi-Stage", "🗺️ Geography", "🔮 Forecasting", "🎯 Evaluation",
     ])
 
     from dashboard.tab_current import render_current_state
     from dashboard.tab_channels import render_channel_analysis
     from dashboard.tab_indirect import render_indirect_effects
-    from dashboard.tab_forecast import render_forecasting
-    from dashboard.tab_eval import render_evaluation
     from dashboard.tab_multistage import render_multistage
     from dashboard.tab_geo import render_geo_analysis
+    from dashboard.tab_forecast import render_forecasting
+    from dashboard.tab_eval import render_evaluation
 
     with tabs[0]: render_current_state(data, posterior)
     with tabs[1]: render_channel_analysis(data, posterior)
     with tabs[2]: render_indirect_effects(data, posterior)
-    with tabs[3]: render_forecasting(data, posterior)
-    with tabs[4]: render_evaluation(data, posterior)
-    with tabs[5]: render_multistage(data, posterior)
-    with tabs[6]: render_geo_analysis(data, posterior)
+    with tabs[3]: render_multistage(data, posterior)
+    with tabs[4]: render_geo_analysis(data, posterior)
+    with tabs[5]: render_forecasting(data, posterior)
+    with tabs[6]: render_evaluation(data, posterior)
 
 
 if __name__ == "__main__":

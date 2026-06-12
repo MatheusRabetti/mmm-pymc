@@ -20,7 +20,14 @@ def prepare_indirect_waterfall(posterior: MockPosterior) -> pd.DataFrame:
 
 
 def render_indirect_effects(data: MMMData, posterior: MockPosterior) -> None:
-    st.header("Indirect Effects — Generation → Capture")
+    st.header("🔗 Indirect Effects — Generation → Capture")
+    st.markdown(
+        "Upper-funnel channels (TV, YouTube, Meta…) don't only create accounts directly — "
+        "they also **generate demand that surfaces later** in capture channels like Brand "
+        "Search. Judge Brand Search alone and we'd over-credit it while under-crediting the "
+        "channels that sparked the interest. The **α** values show how strongly each "
+        "generation channel feeds each capture channel."
+    )
     indirect_df = prepare_indirect_waterfall(posterior)
 
     col1, col2 = st.columns(2)

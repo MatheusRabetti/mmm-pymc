@@ -111,6 +111,26 @@ def test_prepare_metrics_table():
     assert "Geography" in df.columns
     assert "Total Signups" in df.columns
 
+def test_prepare_actionable_insights():
+    from dashboard.tab_current import prepare_actionable_insights
+    mock = make_mock_posterior(n_samples=20, T_fit=100)
+    ins = prepare_actionable_insights(mock)
+    assert ins["invest"] in mock.channel_names
+    assert ins["best_roi"] in mock.channel_names
+    df = ins["table"]
+    assert "Marginal signups per $1k" in df.columns
+    assert "Saturation" in df.columns
+    assert len(df) == len(mock.channel_names)
+
+def test_prepare_survival_curve():
+    from dashboard.tab_multistage import prepare_survival_curve
+    mock = make_mock_posterior(n_samples=10, T_fit=50)
+    curve = prepare_survival_curve(mock.funding_rate_df, "TV", max_days=90)
+    assert "day" in curve.columns and "pct_funded" in curve.columns
+    # Cumulative → monotonically non-decreasing, starts near 0
+    assert (curve["pct_funded"].diff().dropna() >= -1e-9).all()
+    assert curve["pct_funded"].iloc[0] < curve["pct_funded"].iloc[-1]
+
 def test_brand_search_dollar_waterfall():
     from dashboard.tab_indirect import prepare_dollar_waterfall
     from data.loader import load_dataset

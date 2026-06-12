@@ -43,6 +43,31 @@ def prepare_funding_by_channel(funding_rate_df: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def prepare_survival_curve(
+    funding_rate_df: pd.DataFrame,
+    channel: str,
+    max_days: int = 90,
+) -> pd.DataFrame:
+    """
+    Cumulative funding (survival) curve for one channel: of the accounts created
+    today, what fraction have funded by day d?
+
+    Modeled as: cum_funded(d) = funding_rate · LogNormal_CDF(d; median = median_days_to_fund).
+    The curve rises to the channel's eventual funding_rate asymptote.
+    """
+    from scipy.stats import lognorm
+    fr = prepare_funding_by_channel(funding_rate_df)
+    row = fr[fr["channel"] == channel]
+    if row.empty:
+        return pd.DataFrame({"day": [], "pct_funded": []})
+    rate = float(row["funding_rate"].iloc[0])
+    median_days = float(row["median_days_to_fund"].iloc[0])
+    days = np.arange(0, max_days + 1)
+    # LogNormal with median = scale (exp(mu)); shape s controls spread
+    cdf = lognorm.cdf(days, s=0.55, scale=max(median_days, 1.0))
+    return pd.DataFrame({"day": days, "pct_funded": rate * cdf})
+
+
 def prepare_funding_by_product(funding_rate_df: pd.DataFrame) -> pd.DataFrame:
     """Average funding rate per product across channels."""
     if funding_rate_df.empty:
@@ -57,11 +82,13 @@ def prepare_funding_by_product(funding_rate_df: pd.DataFrame) -> pd.DataFrame:
 
 
 def render_multistage(data: MMMData, posterior: MockPosterior) -> None:
-    st.header("Multi-Stage Funnel — Account Creations → Funded Accounts")
-    st.caption(
-        "Stage 1: marketing drives account creations. "
-        "Stage 2: a log-normal survival model converts creations into funded accounts "
-        "with channel-specific quality and delay."
+    st.header("🏦 Multi-Stage Funnel — Account Creations → Funded Accounts")
+    st.markdown(
+        "A signup isn't worth much until the account is **funded**. This tab follows the "
+        "money through the funnel: marketing drives **account creations** (Stage 1), and "
+        "a share of those convert into **funded accounts** (Stage 2) — but not instantly, "
+        "and not equally across channels. A channel that brings cheap signups that rarely "
+        "fund can be worse than one with fewer, higher-quality signups."
     )
 
     burn_in = 60
@@ -168,6 +195,38 @@ def render_multistage(data: MMMData, posterior: MockPosterior) -> None:
             st.plotly_chart(fig4, use_container_width=True)
         else:
             st.info("Days-to-fund data not available.")
+
+    st.divider()
+
+    # ── Survival / time-to-fund curves ─────────────────────────────────
+    st.subheader("Funding Survival Curves — How Fast Do Signups Convert?")
+    st.markdown(
+        "For accounts created on a given day, this shows the **cumulative % funded** as "
+        "days pass. The curve **levels off at the channel's eventual funding rate** (its "
+        "quality ceiling), and **how quickly it climbs** reflects the time-to-fund. "
+        "Steeper + higher = faster, better-quality conversion."
+    )
+    if not posterior.funding_rate_df.empty:
+        default_sel = [c for c in ["TV", "TikTok", "Brand Search"] if c in ALL_CHANNELS]
+        sel = st.multiselect("Channels to compare", ALL_CHANNELS, default=default_sel,
+                             key="ms_survival_sel")
+        max_days = st.slider("Days after signup", 30, 120, 90, step=10, key="ms_survival_days")
+        fig_s = go.Figure()
+        for ch in sel:
+            curve = prepare_survival_curve(posterior.funding_rate_df, ch, max_days=max_days)
+            if not curve.empty:
+                fig_s.add_trace(go.Scatter(
+                    x=curve["day"], y=curve["pct_funded"] * 100,
+                    mode="lines", name=ch, line=dict(width=2),
+                ))
+        fig_s.update_layout(
+            xaxis_title="Days since account creation",
+            yaxis_title="% of signups funded (cumulative)",
+            height=380, legend=dict(orientation="h", y=-0.25),
+        )
+        st.plotly_chart(fig_s, use_container_width=True)
+        st.caption("Example read: a curve that plateaus at 55% means ~55% of that channel's "
+                   "signups ever fund; where it reaches half its plateau is its median time-to-fund.")
 
     st.divider()
 

@@ -40,13 +40,21 @@ def prepare_saturation_curve(posterior: MockPosterior, channel: str) -> pd.DataF
 
 
 def render_channel_analysis(data: MMMData, posterior: MockPosterior) -> None:
-    st.header("Channel Analysis")
+    st.header("📈 Channel Analysis — One Channel at a Time")
+    st.markdown(
+        "Pick a channel to see four things: how it **saturates** (diminishing returns as "
+        "spend rises), the value of the **next dollar** (marginal ROI), how its "
+        "**effectiveness drifts** over time, and how long its impact **carries over** after "
+        "the spend (adstock)."
+    )
     channel = st.selectbox("Select Channel", ALL_CHANNELS, key="ca_channel")
     dates_fit = data.dates[60:][:posterior.channel_beta.shape[2]]
 
     col1, col2 = st.columns(2)
     with col1:
         st.subheader("Saturation Curve")
+        st.caption("Account creations vs daily spend. It bends because each extra dollar adds "
+                   "fewer signups than the last — the flatter it gets, the more saturated.")
         sat_df = prepare_saturation_curve(posterior, channel)
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=sat_df["spend"], y=sat_df["effect_mean"],
@@ -61,6 +69,8 @@ def render_channel_analysis(data: MMMData, posterior: MockPosterior) -> None:
         st.plotly_chart(fig, use_container_width=True)
 
         st.subheader("Carryover (Adstock)")
+        st.caption("Ad impact isn't instant: this shows what share of a day's effect lands on "
+                   "day 0, day 1, day 2… Longer tails mean the channel keeps working for days.")
         p = ADSTOCK_PARAMS[channel]
         w = negbin_adstock_weights(p["peak_day"], p["half_life"], max_lag=60)
         fig3 = px.bar(pd.DataFrame({"lag": np.arange(len(w)), "weight": w}),
@@ -70,6 +80,8 @@ def render_channel_analysis(data: MMMData, posterior: MockPosterior) -> None:
 
     with col2:
         st.subheader("Marginal ROI")
+        st.caption("Account creations the *next* dollar buys, at each spend level. Use it to "
+                   "judge whether to add or pull budget — it falls as the channel saturates.")
         c_idx = ALL_CHANNELS.index(channel)
         scale = _scale_for(posterior, c_idx)
         k_mean = float(posterior.channel_k[:, c_idx].mean())
@@ -83,6 +95,8 @@ def render_channel_analysis(data: MMMData, posterior: MockPosterior) -> None:
         st.plotly_chart(fig2, use_container_width=True)
 
         st.subheader("Time-Varying ROI (β)")
+        st.caption("How the channel's effectiveness has drifted over time — e.g. seasonal "
+                   "strength or creative fatigue. The band is our uncertainty.")
         beta = posterior.channel_beta[:, c_idx, :]
         fig4 = go.Figure()
         fig4.add_trace(go.Scatter(x=dates_fit, y=beta.mean(axis=0),
