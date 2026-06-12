@@ -111,6 +111,21 @@ def test_prepare_metrics_table():
     assert "Geography" in df.columns
     assert "Total Signups" in df.columns
 
+def test_prepare_lift_calibration_comparison():
+    from dashboard.tab_lift import prepare_calibration_comparison, prepare_experiment_table
+    from data.loader import load_dataset
+    data = load_dataset()
+    mock = make_mock_posterior(n_samples=20, T_fit=1036)
+    fit_dates = data.dates[60:][:mock.channel_beta.shape[2]]
+    comp = prepare_calibration_comparison(mock, data.experiments, fit_dates)
+    assert len(comp) >= 1
+    for col in ["lift", "se", "post_med", "post_lo", "post_hi", "uncertainty_reduction", "agree"]:
+        assert col in comp.columns
+    assert (comp["post_hi"] >= comp["post_lo"]).all()
+    reg = prepare_experiment_table(data.experiments)
+    assert "Experiment" in reg.columns and len(reg) == len(data.experiments)
+
+
 def test_prepare_actionable_insights():
     from dashboard.tab_current import prepare_actionable_insights
     mock = make_mock_posterior(n_samples=20, T_fit=100)

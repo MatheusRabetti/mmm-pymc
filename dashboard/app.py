@@ -53,14 +53,16 @@ def main():
             - **Incremental** — the lift that would not have happened without the spend.
 
             **Tabs, left to right:** Current State (where we are) → Channel Analysis →
-            Indirect Effects → Multi-Stage funnel → Geography → Forecasting (what-if planning)
-            → Evaluation (how much to trust the model).
+            Indirect Effects → Multi-Stage funnel → Geography → Lift Tests (causal
+            experiments) → Forecasting (what-if planning) → Evaluation (how much to trust
+            the model).
             """
         )
 
     tabs = st.tabs([
         "📊 Current State", "📈 Channel Analysis", "🔗 Indirect Effects",
-        "🏦 Multi-Stage", "🗺️ Geography", "🔮 Forecasting", "🎯 Evaluation",
+        "🏦 Multi-Stage", "🗺️ Geography", "🧪 Lift Tests",
+        "🔮 Forecasting", "🎯 Evaluation",
     ])
 
     from dashboard.tab_current import render_current_state
@@ -68,6 +70,7 @@ def main():
     from dashboard.tab_indirect import render_indirect_effects
     from dashboard.tab_multistage import render_multistage
     from dashboard.tab_geo import render_geo_analysis
+    from dashboard.tab_lift import render_lift_tests
     from dashboard.tab_forecast import render_forecasting
     from dashboard.tab_eval import render_evaluation
 
@@ -76,8 +79,9 @@ def main():
     with tabs[2]: render_indirect_effects(data, posterior)
     with tabs[3]: render_multistage(data, posterior)
     with tabs[4]: render_geo_analysis(data, posterior)
-    with tabs[5]: render_forecasting(data, posterior)
-    with tabs[6]: render_evaluation(data, posterior)
+    with tabs[5]: render_lift_tests(data, posterior)
+    with tabs[6]: render_forecasting(data, posterior)
+    with tabs[7]: render_evaluation(data, posterior)
 
 
 if __name__ == "__main__":
