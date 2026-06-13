@@ -1,7 +1,7 @@
 """
 Direct marketing effect model.
 
-Correct pipeline (Recast spec):
+Correct pipeline (adstock applied to the saturated effect):
   adstocked_effect_c_t = Σ_{lag} w_c[lag] · β_c,(t−lag) · hill(spend_c,(t−lag), k_c)
 
 Implemented as: W_c @ (beta_c ⊙ hill(spend_c, k_c))

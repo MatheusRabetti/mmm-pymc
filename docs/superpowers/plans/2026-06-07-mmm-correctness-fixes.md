@@ -149,7 +149,7 @@ Provides two GP flavors:
 - mean_zero_grw(): plain GRW (existing, used for baseline and indirect effects)
 - mean_zero_locally_periodic_gp(): GRW + Fourier seasonal (for channel betas)
 
-The locally-periodic GP matches the Recast spec:
+The locally-periodic GP:
   "Today is like yesterday"           → GRW drift
   "Today is like one year ago"         → Fourier seasonal features
   "More like 1yr ago than 2yr ago"     → decaying amplitude via learned σ_seasonal
@@ -536,7 +536,7 @@ Replace the full file:
 """
 Direct marketing effect model.
 
-Correct pipeline (Recast spec):
+Correct pipeline (adstock applied to the saturated effect):
   adstocked_effect_c_t = Σ_{lag} w_c[lag] · β_c,(t−lag) · hill(spend_c,(t−lag), k_c)
 
 Implemented as: W_c @ (beta_c ⊙ hill(spend_c, k_c))
@@ -813,7 +813,7 @@ Expected: All PASSED. Prior predictive tests take ~60–90s.
 ```bash
 git add model/transforms.py model/direct.py model/indirect.py model/mmm.py \
         tests/test_transforms.py tests/test_direct.py tests/test_indirect.py
-git commit -m "fix: adstock applied to effect (not spend) via Toeplitz matrix — matches Recast spec"
+git commit -m "fix: adstock applied to effect (not spend) via Toeplitz matrix"
 ```
 
 ---
