@@ -103,12 +103,13 @@ def render_evaluation(data: MMMData, posterior: MockPosterior) -> None:
         )
         st.dataframe(wow, width="stretch", hide_index=True)
         st.caption(
-            "⚠️ These weekly refits use **reduced sampling** (fast, ~10 min each) to keep the "
-            "loop practical, so each week's narrow **50% band is noisy** — that inflates "
-            "apparent week-to-week movement. The **95% overlap (77–91%) is the more reliable "
-            "read** and indicates the underlying estimates are actually fairly stable. For "
-            "production-grade stability numbers, rerun `run_stability.py` at full sampler "
-            "settings (`--draws 500 --tune 1500 --chains 4`)."
+            "How to read it: channels in the 75–90% band update smoothly week to week. "
+            "Channels below it move more — which can be **genuine** (channels with recent "
+            "incrementality experiments or demand-capture channels whose induced spend shifts "
+            "with upstream activity tend to drift more) or, if the refits used fast/reduced "
+            "sampling, partly **MCMC noise** in the narrow 50% band (the wider 95% overlap is "
+            "the more robust read in that case). Regenerate with "
+            "`run_stability.py --draws 500 --tune 1500 --chains 4` for production-grade numbers."
         )
     else:
         st.info(
