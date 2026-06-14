@@ -130,12 +130,22 @@ def inference_to_posterior(idata, data: MMMData, burn_in: int = 60) -> MockPoste
     )
 
 
-def load_inference(path: str = "inference_results.nc"):
-    """Load ArviZ InferenceData. Returns None if file not found."""
+def load_inference(path: str | None = None):
+    """Load the trained posterior. Returns None if no artifact is found.
+
+    Resolution order:
+      1. The full local artifact ``inference_results.nc`` (present after training).
+      2. The thinned ``inference_results_dashboard.nc`` committed for deployment
+         (Streamlit Cloud, where the 800MB+ full file can't be stored).
+    """
     import arviz as az
-    p = Path(path)
-    if p.exists():
-        return az.from_netcdf(str(p))
+    candidates = [path] if path else [
+        "inference_results.nc",
+        "inference_results_dashboard.nc",
+    ]
+    for cand in candidates:
+        if cand and Path(cand).exists():
+            return az.from_netcdf(cand)
     return None
 
 

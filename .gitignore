@@ -1,8 +1,13 @@
 # Trained model artifacts (large / regenerable)
 inference_results.nc
 inference_diag.nc
-stability_runs.npz
+*.npz
 *.nc
+
+# ...but DO commit the small, thinned artifacts the deployed dashboard needs
+# (thinned posterior ~67MB + stability samples ~0.5MB — see README "Live demo")
+!inference_results_dashboard.nc
+!stability_runs.npz
 
 # Logs
 train.log
@@ -13,3 +18,6 @@ __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
+
+docs/
+generate_dataset.py

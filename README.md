@@ -8,6 +8,11 @@ uncertainty throughout, and calibrating against incrementality experiments.
 Built on PyMC, validated on a synthetic dataset with **known latent ground truth**, and
 served through an interactive Streamlit dashboard.
 
+**🔗 Live demo:** [**mmm-pymc.streamlit.app**](https://mmm-pymc.streamlit.app)  ·  built with [Streamlit Cloud](https://streamlit.io/cloud)
+
+> The live demo runs on the **real trained posterior** (a thinned 100-draw copy committed for
+> hosting; the full fit is 500 draws × 4 chains). See [Deploy your own](#deploy-your-own) below.
+
 ---
 
 ## What it answers
@@ -156,6 +161,29 @@ demo mock). Every tab has plain-language intros and a glossary for non-technical
 7. **🔮 Forecasting** — what-if spend planner (with explicit current-vs-planned $) and an
    "optimal reallocation" mode driven by the budget optimizer; incremental vs current.
 8. **🎯 Evaluation** — CRPS, MAE, CI coverage, holdout fit, and **week-over-week stability**.
+
+### Deploy your own
+
+The dashboard is deployable to [Streamlit Community Cloud](https://share.streamlit.io) for free:
+
+1. Push this repo to GitHub.
+2. On Streamlit Cloud → **New app**, point it at:
+   - **Repository:** your fork · **Branch:** `main`
+   - **Main file path:** `dashboard/app.py`
+   - **Python version:** 3.11+ (under *Advanced settings*)
+3. Deploy. Dependencies install from `requirements.txt`.
+
+**Data on the cloud.** The synthetic dataset (`fintech_mmm_dataset_v1/`) is committed, so the
+app has its inputs. The full posterior (`inference_results.nc`, ~800 MB) is too large for
+GitHub, so a **thinned copy** is committed instead:
+
+```bash
+# regenerate the deployable artifact after retraining (≈67 MB, 100 draws):
+uv run python scripts/thin_posterior.py    # writes inference_results_dashboard.nc
+```
+
+The app loads `inference_results.nc` if present (your local full fit), otherwise falls back to
+the committed `inference_results_dashboard.nc`, and finally to a demo mock if neither exists.
 
 ---
 

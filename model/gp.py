@@ -5,7 +5,7 @@ Provides two GP flavors:
 - mean_zero_grw(): plain random-walk drift (used for baseline and indirect effects)
 - mean_zero_locally_periodic_gp(): GRW drift + Fourier seasonal (for channel betas)
 
-The locally-periodic GP matches the Recast spec:
+The locally-periodic kernel captures three intuitions:
   "Today is like yesterday"       → GRW drift
   "Today is like one year ago"    → Fourier seasonal features (period=365 days)
   "More like 1yr ago than 2yr"    → decaying via learned amplitude sigma_seasonal

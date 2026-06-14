@@ -1,0 +1,13 @@
+# Streamlit Cloud deployment dependencies (dashboard runtime).
+# Mirrors pyproject.toml minus test-only (pytest) and training-only (nutpie) extras.
+# pymc/pytensor are included because model/priors.py imports pymc at module level.
+pymc>=5.16
+pytensor>=2.18
+arviz>=0.19
+numpy>=1.26
+pandas>=2.0
+scipy>=1.12
+streamlit>=1.35
+plotly>=5.20
+h5netcdf>=1.3
+h5py>=3.10

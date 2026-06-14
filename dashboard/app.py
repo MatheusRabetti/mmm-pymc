@@ -26,7 +26,9 @@ def main():
                    "Showing **demo mode** with a mock posterior. Run `uv run python train.py` to fit the model.")
         posterior = make_mock_posterior()
     else:
-        st.success("✅ Showing results from the **trained** model posterior (`inference_results.nc`).")
+        st.success("✅ Showing results from the **trained** model posterior. "
+                   "(On the live demo this is a thinned 100-draw posterior; the full "
+                   "fit uses 500 draws × 4 chains.)")
         posterior = inference_to_posterior(idata, data)
 
     with st.expander("ℹ️  New here? How to read this dashboard", expanded=False):
